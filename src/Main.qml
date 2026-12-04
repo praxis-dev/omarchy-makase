@@ -293,11 +293,9 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 14
 
-                // The same mark as in the bar and the panel. The system's
-                // monospace font on Omarchy carries the icon glyphs.
-                Label {
-                    text: Model.GLYPHS.list
-                    font.pixelSize: 34
+                // The same mark as in the bar and the panel.
+                Mark {
+                    size: 34
                     color: theme.foreground
                     opacity: win.counts.open > 0 ? 1 : 0.5
                 }

@@ -282,7 +282,16 @@ Panel {
     id: button
     anchors.fill: parent
     bar: root.bar
-    text: Model.GLYPHS.list
+    iconComponent: Component {
+      Item {
+        Mark {
+          x: (parent.width - width) / 2
+          y: (parent.height - height) / 2
+          size: button.iconSize
+          color: root.foreground
+        }
+      }
+    }
     labelText: root.dueCount > 0 ? Commons.I18n.formatNumber(root.dueCount) : ""
     active: root.missing || root.broken
     onPressed: function(buttonCode) {
@@ -364,12 +373,9 @@ Panel {
               fontFamily: root.fontFamily
               iconOpacity: root.counts.open > 0 ? 1.0 : 0.5
               iconComponent: Component {
-                Text {
-                  textFormat: Text.PlainText
-                  text: Model.GLYPHS.list
+                Mark {
+                  size: Style.font.display
                   color: hero.foreground
-                  font.family: hero.fontFamily
-                  font.pixelSize: Style.font.display
                 }
               }
 

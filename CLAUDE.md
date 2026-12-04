@@ -14,6 +14,9 @@ pictures: the pictures use made-up tasks.
   The panel and the window both load it (the window through
   `src/resources.qrc`); tested with `node --test`.
 - `panel/Panel.qml`: the bar icon and the panel.
+- `panel/Mark.qml`: the mark of Makase, a caret drawn as a triangle with no
+  bottom side. The bar, the panel and the window draw this one file;
+  `pkgbuild/makase.svg` repeats it for the app list.
 
 ## Rules
 

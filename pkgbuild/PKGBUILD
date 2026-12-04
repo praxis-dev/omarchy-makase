@@ -22,6 +22,6 @@ package() {
   install -Dm644 "$startdir/makase.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/makase.svg"
   install -Dm644 "$startdir/makase.desktop" "$pkgdir/usr/share/applications/makase.desktop"
   # The bar panel, for a link from ~/.config/omarchy/plugins.
-  install -Dm644 panel/manifest.json panel/Panel.qml panel/Model.js -t "$pkgdir/usr/share/makase/panel"
+  install -Dm644 panel/manifest.json panel/Panel.qml panel/Mark.qml panel/Model.js -t "$pkgdir/usr/share/makase/panel"
   install -Dm644 panel/i18n/*.json -t "$pkgdir/usr/share/makase/panel/i18n"
 }

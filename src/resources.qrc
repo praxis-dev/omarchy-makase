@@ -3,6 +3,7 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="DueCalendar.qml">DueCalendar.qml</file>
         <file alias="Model.js">../panel/Model.js</file>
+        <file alias="Mark.qml">../panel/Mark.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/ru.json">i18n/ru.json</file>
     </qresource>
