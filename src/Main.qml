@@ -293,16 +293,13 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 spacing: 14
 
-                Rectangle {
-                    width: 34
-                    height: 34
-                    radius: 17
-                    color: "transparent"
-                    border.width: 2
-                    border.color: theme.foreground
+                // The same mark as in the bar and the panel. The system's
+                // monospace font on Omarchy carries the icon glyphs.
+                Label {
+                    text: Model.GLYPHS.list
+                    font.pixelSize: 34
+                    color: theme.foreground
                     opacity: win.counts.open > 0 ? 1 : 0.5
-                    Rectangle { x: 8.5; y: 18; width: 9; height: 2.5; rotation: 45; color: theme.foreground }
-                    Rectangle { x: 13; y: 15.5; width: 15; height: 2.5; rotation: -50; color: theme.foreground }
                 }
 
                 ColumnLayout {

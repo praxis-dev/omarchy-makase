@@ -5,7 +5,9 @@
 // load this file. Tested with `node --test`.
 
 var GLYPHS = {
-  list: String.fromCodePoint(0xF0134),
+  // A closed box with a tick: the one mark of Makase, in the bar, the panel
+  // and the window.
+  list: String.fromCodePoint(0xF0C52),
   checked: String.fromCodePoint(0xF0132),
   unchecked: String.fromCodePoint(0xF0131),
   calendar: String.fromCodePoint(0xF00ED),
