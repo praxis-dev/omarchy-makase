@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "praxis-dev.makase",
+  "name": "Makase",
+  "version": "0.1.0",
+  "author": "Igor Chesnokov",
+  "license": "MIT",
+  "description": "A to-do list in the bar: the number of tasks due, and a panel that lists them, ticks them off, deletes them and adds new ones with a date. Needs the makase program from the same repository.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Makase",
+    "description": "Your tasks by date: tick them off, delete them, and add a new one with a due date.",
+    "category": "Tools",
+    "aliases": [
+      "todo",
+      "to-do",
+      "tasks"
+    ],
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "doneShown": 5
+    },
+    "schema": [
+      {
+        "key": "doneShown",
+        "type": "integer",
+        "label": "How many done tasks the panel lists (the window lists all)",
+        "min": 0,
+        "max": 50,
+        "step": 1,
+        "defaultValue": 5
+      }
+    ]
+  }
+}

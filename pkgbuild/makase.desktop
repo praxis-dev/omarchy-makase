@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Makase
+Comment=To-do list: tasks with due dates and repeats
+Comment[ru]=Список дел со сроками и повторами
+Exec=makase
+Icon=makase
+Terminal=false
+Categories=Utility;Office;
+StartupWMClass=makase

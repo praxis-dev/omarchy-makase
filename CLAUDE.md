@@ -1,0 +1,51 @@
+# Makase
+
+A to-do list for Omarchy: a window (`makase`, C++ and Qt Quick), a bar panel
+(`panel/`, Omarchy plugin `praxis-dev.makase`) and commands, all on one task
+file. Private for now. Keep personal details out of code, tests, commits and
+pictures: the pictures use made-up tasks.
+
+- `src/store.*`: the task file and every change to it. The only code that
+  writes the file.
+- `src/backend.*`: the list for the window; follows the file.
+- `src/main.cpp`: the commands, and the window when there is no command.
+- `src/Main.qml`, `src/DueCalendar.qml`: the window.
+- `panel/Model.js`: grouping by date and the calendar, as plain functions.
+  The panel and the window both load it (the window through
+  `src/resources.qrc`); tested with `node --test`.
+- `panel/Panel.qml`: the bar icon and the panel.
+
+## Rules
+
+- The task file is `$XDG_DATA_HOME/makase/tasks.json` and holds the user's
+  real tasks. Never delete or rewrite it in a check; try things with
+  `XDG_DATA_HOME` set to a scratch folder, or with made-up tasks that you
+  remove again one by one.
+- Only `Store` writes the file: under a lock, read, change, write beside and
+  rename. The panel reads the file and runs `makase` for every change.
+- A file that is not a task list is left as it is and reported; nothing is
+  written over it.
+- A new version must read the file an older one wrote. Add fields with a
+  default; never rename or repurpose one. Fields the code does not know are
+  kept on save (`Task::raw`, `Data::raw`).
+- Task titles come from the user and from a file: every `Text` that shows
+  one sets `textFormat: Text.PlainText`, and a title reaches a command only
+  as an argument, after `--`.
+- Marking a repeating task done moves its date; it is never closed.
+- Every visible string is translated: `src/i18n/` for the window (the
+  English text is the key), `panel/i18n/` for the panel (named keys).
+- Do not name a panel property after an `Item` one (`left`, `top`, `state`).
+- Hyprland here is configured in Lua: `hyprctl dispatch` takes
+  `hl.dsp.focus({ window = "class:makase" })`, not the old `focuswindow`.
+- Never edit `/usr/share/omarchy`.
+
+## Checks
+
+```bash
+bin/test && omarchy plugin validate panel
+omarchy-shell praxis-dev.makase status
+```
+
+After a change to `src/`, run `bin/install --user` (or `bin/install`, which
+asks for the password). After a change to `panel/`, run
+`omarchy restart shell`: the linked folder is not reliably reloaded.

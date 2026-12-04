@@ -1,0 +1,59 @@
+#!/bin/sh
+# bin/install          builds an Arch package and installs it (asks for sudo),
+#                      then links the bar panel
+# bin/install --user   copies the app into your home folder and links the
+#                      bar panel, no sudo
+# bin/install --panel  links only the bar panel
+# bin/install --remove removes the copy in your home folder and the panel link
+#
+# The task list itself (~/.local/share/makase) is never touched.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+PLUGIN="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins/praxis-dev.makase"
+
+link_panel() {
+  mkdir -p "$(dirname "$PLUGIN")"
+  ln -sfn "$ROOT/panel" "$PLUGIN"
+  echo "Linked the bar panel. Add Makase to the bar in the bar settings, or restart the shell if it is there already."
+}
+
+case "${1:-}" in
+  --remove)
+    rm -f "$HOME/.local/bin/makase" "$DATA/applications/makase.desktop" \
+      "$DATA/icons/hicolor/scalable/apps/makase.svg"
+    if [ -L "$PLUGIN" ]; then rm -f "$PLUGIN"; fi
+    echo "Removed Makase from $HOME/.local"
+    ;;
+  --user)
+    "$ROOT/bin/build"
+    install -Dm755 "$ROOT/build/makase" "$HOME/.local/bin/makase"
+    install -Dm644 "$ROOT/pkgbuild/makase.svg" "$DATA/icons/hicolor/scalable/apps/makase.svg"
+    install -Dm644 "$ROOT/pkgbuild/makase.desktop" "$DATA/applications/makase.desktop"
+    sed -i "s|^Exec=makase|Exec=$HOME/.local/bin/makase|" "$DATA/applications/makase.desktop"
+    echo "Installed Makase into $HOME/.local"
+    link_panel
+    ;;
+  --panel)
+    link_panel
+    ;;
+  *)
+    "$ROOT/bin/build"
+    cd "$ROOT/pkgbuild"
+    makepkg -fs --noconfirm "$@"
+    # sudo needs a terminal to ask for the password; without one (a script,
+    # an agent) the desktop's password dialog does the asking.
+    PACKAGE="$(ls -t "$ROOT"/pkgbuild/makase-[0-9]*.pkg.tar.* | head -1)"
+    if [ -t 0 ]; then
+      sudo pacman -U --noconfirm "$PACKAGE"
+    else
+      pkexec pacman -U --noconfirm "$PACKAGE"
+    fi
+    # The package now owns the program: drop the copy in the home folder,
+    # which would otherwise be found first, and keep the panel link.
+    rm -f "$HOME/.local/bin/makase" "$DATA/applications/makase.desktop" \
+      "$DATA/icons/hicolor/scalable/apps/makase.svg"
+    link_panel
+    ;;
+esac
