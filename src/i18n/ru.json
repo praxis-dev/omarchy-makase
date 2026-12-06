@@ -61,5 +61,9 @@
   "Projects": "Проекты",
   "No projects yet. Add a parent folder, or one folder by itself.": "Проектов пока нет. Добавьте родительскую папку или одну папку отдельно.",
   "Start the task's agent": "Запустить агента дела",
-  "Larger or smaller; Ctrl + 0 for the usual size": "Крупнее или мельче; Ctrl + 0 — обычный размер"
+  "Larger or smaller; Ctrl + 0 for the usual size": "Крупнее или мельче; Ctrl + 0 — обычный размер",
+  "+ folder": "+ папка",
+  "+ agent": "+ агент",
+  "Give the task a folder": "Назначить делу папку",
+  "Give the task an agent": "Назначить делу агента"
 }

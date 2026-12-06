@@ -31,6 +31,9 @@ panel, `makase restore`); the last 20 are kept.
 - **Folder**: in the form, Folder opens the list of projects; type to narrow
   it. The list holds every folder directly inside a *parent folder*, and the
   folders added one by one with "+ Folder…".
+- **A task already in the list**: select it and press F for the folder or A
+  for the agent, or click "+ folder" or "+ agent" on its row (a click on the
+  folder or agent it has changes it). The pick is saved at once.
 - **Settings** (the comma key, or Settings at the bottom): add and remove
   parent folders, and see every project with its remote.
 - **Remote**: a project shows where it is pushed, without any login written
@@ -77,6 +80,8 @@ In the window:
 | Space | Mark done or not done |
 | E | Change the task |
 | D or Delete | Delete the task |
+| F | Give the task a folder, or change it |
+| A | Give the task an agent, or change it |
 | S | Start the task's agent |
 | , | Settings |
 | Ctrl + plus, Ctrl + minus | Larger, smaller (Ctrl + 0: the usual size) |

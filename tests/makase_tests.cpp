@@ -456,12 +456,36 @@ private slots:
         look("list");
         QMetaObject::invokeMethod(window, "startEdit", Q_ARG(QVariant, backend.tasks()[0]));
         look("form");
-        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "folder"));
+        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "folder"), Q_ARG(QVariant, QVariant()));
         QCOMPARE(window->property("pickerEntries").toList().size(), 3);
         look("folders");
-        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "agent"));
+        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "agent"), Q_ARG(QVariant, QVariant()));
         look("agents");
         QMetaObject::invokeMethod(window, "closePicker");
+
+        // A pick from the list of a task in the list is saved to that task.
+        const QString other = backend.add("Tidy up", "", "");
+        QVariantMap added;
+        for (const QVariant &entry : backend.tasks())
+            if (entry.toMap().value("id").toString() == other)
+                added = entry.toMap();
+        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "agent"), Q_ARG(QVariant, added));
+        QVariantMap codex{{"value", "codex"}, {"label", "Codex"}, {"detail", "codex"}};
+        QMetaObject::invokeMethod(window, "pick", Q_ARG(QVariant, codex));
+        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "folder"), Q_ARG(QVariant, added));
+        look("task-folders");
+        QVariantMap site{{"value", dir.filePath("work/website")}, {"label", "website"}, {"detail", ""}};
+        QMetaObject::invokeMethod(window, "pick", Q_ARG(QVariant, site));
+        for (const QVariant &entry : backend.tasks()) {
+            if (entry.toMap().value("id").toString() != other)
+                continue;
+            QCOMPARE(entry.toMap().value("agent").toString(), QString("codex"));
+            QCOMPARE(entry.toMap().value("folderName").toString(), QString("website"));
+        }
+        QCOMPARE(window->property("picker").toString(), QString());
+        window->setProperty("selectedId", other);
+        look("row");
+
         window->setProperty("settingsVisible", true);
         look("settings");
         window->setProperty("settingsVisible", false);

@@ -37,6 +37,8 @@ ApplicationWindow {
     // The list to pick from that is open: "folder", "agent" or "" for none.
     property string picker: ""
     property int pickerIndex: 0
+    // The task the open list is for; "" when it is for the form.
+    property string pickerTaskId: ""
 
     readonly property string today: backend.today
     readonly property string tomorrow: Model.addDays(today, 1)
@@ -87,19 +89,42 @@ ApplicationWindow {
         return found
     }
 
-    function openPicker(which) {
+    // For a task, the pick is saved to it at once; with no task it goes to
+    // the form.
+    function openPicker(which, task) {
         calendarOpen = false
         backend.rescan()
         pickerField.text = ""
+        pickerTaskId = task ? task.id : ""
         picker = which
-        const now = which === "folder" ? formFolder : formAgent
+        const now = task ? (which === "folder" ? task.folder : task.agent)
+                         : (which === "folder" ? formFolder : formAgent)
         pickerIndex = Math.max(0, pickerEntries.findIndex(entry => entry.value === now))
         pickerField.forceActiveFocus()
     }
 
     function closePicker() {
         picker = ""
-        input.forceActiveFocus()
+        if (pickerTaskId !== "")
+            keys.forceActiveFocus()
+        else
+            input.forceActiveFocus()
+    }
+
+    function taskById(id) {
+        for (const task of backend.tasks)
+            if (task.id === id)
+                return task
+        return null
+    }
+
+    function setFolder(taskId, folder) {
+        const task = taskById(taskId)
+        if (task)
+            backend.assign(taskId, folder, task.agent)
+        // The form follows when it is open on the same task.
+        if (editingId === taskId)
+            formFolder = folder
     }
 
     function pick(entry) {
@@ -107,13 +132,22 @@ ApplicationWindow {
             return
         if (entry.value === "+") {
             picker = ""
+            folderDialog.taskId = pickerTaskId
             askFolder("task")
             return
         }
-        if (picker === "folder")
+        const task = taskById(pickerTaskId)
+        if (task && picker === "folder") {
+            setFolder(task.id, entry.value)
+        } else if (task) {
+            backend.assign(task.id, task.folder, entry.value)
+            if (editingId === task.id)
+                formAgent = entry.value
+        } else if (picker === "folder") {
             formFolder = entry.value
-        else
+        } else {
             formAgent = entry.value
+        }
         closePicker()
     }
 
@@ -140,13 +174,17 @@ ApplicationWindow {
         id: folderDialog
         // Where the picked folder goes: "task", "parent" or "project".
         property string purpose: ""
+        // The task a "task" folder is for; "" when it is for the form.
+        property string taskId: ""
         onAccepted: {
             const folder = String(selectedFolder)
             if (purpose === "parent") {
                 backend.addParent(folder)
             } else {
                 const path = backend.addFolder(folder)
-                if (purpose === "task" && path !== "")
+                if (purpose === "task" && path !== "" && taskId !== "")
+                    win.setFolder(taskId, path)
+                else if (purpose === "task" && path !== "")
                     win.formFolder = path
             }
         }
@@ -323,6 +361,8 @@ ApplicationWindow {
     Shortcut { sequences: ["D", "Delete"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.remove(win.current) }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.restore() }
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.move(1) }
+    Shortcut { sequence: "F"; context: Qt.ApplicationShortcut; enabled: !win.busy && win.current !== null; onActivated: win.openPicker("folder", win.current) }
+    Shortcut { sequence: "A"; context: Qt.ApplicationShortcut; enabled: !win.busy && win.current !== null; onActivated: win.openPicker("agent", win.current) }
     Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.start(win.current) }
     Shortcut { sequence: ","; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: { backend.rescan(); win.settingsVisible = true } }
     // The size of everything in the window; it is kept for the next time.
@@ -558,7 +598,7 @@ ApplicationWindow {
                 Chip {
                     text: (win.formFolder !== "" ? win.folderName(win.formFolder) : qsTr("No folder")) + "  ›"
                     selected: win.formFolder !== ""
-                    onClicked: win.openPicker("folder")
+                    onClicked: win.openPicker("folder", null)
                 }
                 Label {
                     visible: win.formProject !== null && win.formProject.remote !== ""
@@ -588,7 +628,7 @@ ApplicationWindow {
                 Chip {
                     text: (win.formAgent !== "" ? backend.agentName(win.formAgent) : qsTr("No agent")) + "  ›"
                     selected: win.formAgent !== ""
-                    onClicked: win.openPicker("agent")
+                    onClicked: win.openPicker("agent", null)
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -737,22 +777,33 @@ ApplicationWindow {
 
                                     // The folder and the agent give way to
                                     // the title when the row is narrow.
+                                    // A click on either changes it; a task
+                                    // that has none offers to add one when
+                                    // the row is pointed at or selected.
                                     Label {
+                                        readonly property bool offer: row.task !== null && !row.task.done && (row.isSelected || rowHover.hovered)
                                         visible: text !== "" && row.width >= 500
                                         Layout.maximumWidth: 150
-                                        text: row.task ? row.task.folderName : ""
+                                        text: !row.task ? "" : row.task.folderName !== "" ? row.task.folderName : offer ? qsTr("+ folder") : ""
                                         textFormat: Text.PlainText
                                         font.pixelSize: 13
-                                        color: theme.dim
+                                        font.underline: folderHover.hovered
+                                        color: folderHover.hovered ? theme.foreground : theme.dim
                                         elide: Text.ElideRight
+                                        HoverHandler { id: folderHover; cursorShape: Qt.PointingHandCursor }
+                                        TapHandler { onTapped: { win.selectedId = row.task.id; win.openPicker("folder", row.task) } }
                                     }
 
                                     Label {
+                                        readonly property bool offer: row.task !== null && !row.task.done && (row.isSelected || rowHover.hovered)
                                         visible: text !== "" && row.width >= 500
-                                        text: row.task ? row.task.agentName : ""
+                                        text: !row.task ? "" : row.task.agentName !== "" ? row.task.agentName : offer ? qsTr("+ agent") : ""
                                         textFormat: Text.PlainText
                                         font.pixelSize: 13
-                                        color: theme.dim
+                                        font.underline: agentHover.hovered
+                                        color: agentHover.hovered ? theme.foreground : theme.dim
+                                        HoverHandler { id: agentHover; cursorShape: Qt.PointingHandCursor }
+                                        TapHandler { onTapped: { win.selectedId = row.task.id; win.openPicker("agent", row.task) } }
                                     }
 
                                     Label {
@@ -1108,6 +1159,8 @@ ApplicationWindow {
                             ["Space", qsTr("Mark done or not done")],
                             ["E", qsTr("Change the task")],
                             ["D", qsTr("Delete the task")],
+                            ["F", qsTr("Give the task a folder")],
+                            ["A", qsTr("Give the task an agent")],
                             ["S", qsTr("Start the task's agent")],
                             [",", qsTr("Settings")],
                             ["Ctrl + / −", qsTr("Larger or smaller; Ctrl + 0 for the usual size")],
