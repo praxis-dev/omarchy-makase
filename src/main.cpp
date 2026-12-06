@@ -26,18 +26,23 @@
 #include "translator.h"
 
 namespace {
-const char *Version = "0.2.0";
+const char *Version = "0.3.0";
 
 const char *Usage =
     "makase                     open the window\n"
     "makase list                print the list\n"
     "makase add <title> [--due <date>] [--repeat <period>] [--folder <folder>] [--agent <agent>]\n"
+    "                   [--instruction <text>]\n"
     "makase edit <id> [--title <title>] [--due <date>] [--repeat <period>] [--folder <folder>] [--agent <agent>]\n"
+    "                 [--instruction <text>]\n"
     "makase done <id>           mark done (a repeating task moves to its next date)\n"
     "makase undone <id>         mark not done\n"
     "makase delete <id>         delete\n"
     "makase restore             put the last deleted task back\n"
-    "makase start <id>          open the task's agent in the task's folder, with the title as prompt\n"
+    "makase show <id>           print one task with its instruction and its log\n"
+    "makase log <id> [--by <who>] <text>    add a line to the task's log; with no text, print the log\n"
+    "makase start <id>          open the task's agent in the task's folder, with the title and the\n"
+    "                           instruction as its first message\n"
     "makase projects            print the folders a task can be given, with their remotes\n"
     "makase parents [add|remove <folder>]   folders whose subfolders are projects\n"
     "makase folders [add|remove <folder>]   projects added one by one\n"
@@ -79,8 +84,8 @@ int command(QStringList args) {
 
     // Options with a value, taken out of the arguments; what is left is the
     // title or the id.
-    QString title, dueText, repeat, folder, agent;
-    bool hasTitle = false, hasDue = false, hasRepeat = false, hasFolder = false, hasAgent = false;
+    QString title, dueText, repeat, folder, agent, instruction, by = "you";
+    bool hasTitle = false, hasDue = false, hasRepeat = false, hasFolder = false, hasAgent = false, hasInstruction = false;
     QStringList rest;
     for (int i = 0; i < args.size(); ++i) {
         const QString &arg = args[i];
@@ -89,13 +94,16 @@ int command(QStringList args) {
             rest.append(args.mid(i + 1));
             break;
         }
-        if (arg == "--title" || arg == "--due" || arg == "--repeat" || arg == "--folder" || arg == "--agent") {
+        if (arg == "--title" || arg == "--due" || arg == "--repeat" || arg == "--folder" || arg == "--agent"
+            || arg == "--instruction" || arg == "--by") {
             if (i + 1 >= args.size())
                 return fail(QString("%1 needs a value").arg(arg));
             const QString value = args[++i];
             if (arg == "--title") { title = value; hasTitle = true; }
             else if (arg == "--due") { dueText = value; hasDue = true; }
             else if (arg == "--folder") { folder = value == "none" ? QString() : value; hasFolder = true; }
+            else if (arg == "--instruction") { instruction = value; hasInstruction = true; }
+            else if (arg == "--by") { by = value; }
             else if (arg == "--agent") { agent = value == "none" ? QString() : value; hasAgent = true; }
             else { repeat = value == "none" ? QString() : value; hasRepeat = true; }
         } else if (arg.startsWith("--")) {
@@ -161,7 +169,9 @@ int command(QStringList args) {
     if (name == "add") {
         if (rest.isEmpty())
             return fail("add needs a title");
-        return answer(store.add(rest.join(' '), due, repeat, &id, &error, folder, agent));
+        if (!store.add(rest.join(' '), due, repeat, &id, &error, folder, agent))
+            return fail(error);
+        return answer(!hasInstruction || store.setInstruction(id, instruction, &error));
     }
     if (name == "restore")
         return answer(store.restore(&id, &error));
@@ -234,7 +244,11 @@ int command(QStringList args) {
         return 0;
     }
 
-    if (name != "edit" && name != "done" && name != "undone" && name != "delete" && name != "start")
+    if (name == "log" && rest.size() > 1)
+        return answer(store.appendLog(id, by, rest.mid(1).join(' '), &error));
+
+    if (name != "edit" && name != "done" && name != "undone" && name != "delete" && name != "start"
+        && name != "show" && name != "log")
         return fail(QString("Unknown command %1; see makase --help").arg(name));
     if (rest.size() != 1)
         return fail(QString("%1 needs one task id; makase list shows them").arg(name));
@@ -253,9 +267,30 @@ int command(QStringList args) {
         if (name == "start") {
             if (task.agent.isEmpty())
                 return fail(QString("The task %1 has no agent; give it one with makase edit %1 --agent <agent>").arg(id));
-            return answer(Agents::start(task.agent, task.folder, task.title, &error));
+            return answer(Agents::startTask(store, task, &error));
         }
-        if ((hasTitle || hasDue || hasRepeat || !(hasFolder || hasAgent))
+        if (name == "show" || name == "log") {
+            if (json) {
+                out << QJsonDocument(name == "show" ? task.toJson() : QJsonObject{{"log", task.toJson().value("log").toArray()}})
+                           .toJson(QJsonDocument::Compact) << "\n";
+                return 0;
+            }
+            if (name == "show") {
+                out << task.id << "  " << (task.done ? "[x]" : "[ ]") << "  " << task.title << "\n";
+                if (task.due.isValid()) out << "due: " << task.due.toString("yyyy-MM-dd") << "\n";
+                if (!task.repeat.isEmpty()) out << "repeat: " << task.repeat << "\n";
+                if (!task.folder.isEmpty()) out << "folder: " << task.folder << "\n";
+                if (!task.agent.isEmpty()) out << "agent: " << task.agent << "\n";
+                if (!task.instruction.isEmpty()) out << "\n" << task.instruction << "\n";
+                if (!task.log.isEmpty()) out << "\n";
+            }
+            for (const LogEntry &entry : task.log)
+                out << entry.at.toLocalTime().toString("yyyy-MM-dd HH:mm") << "  " << entry.by << "  " << entry.text << "\n";
+            return 0;
+        }
+        if (hasInstruction && !store.setInstruction(id, instruction, &error))
+            return fail(error);
+        if ((hasTitle || hasDue || hasRepeat || !(hasFolder || hasAgent || hasInstruction))
             && !store.edit(id, hasTitle ? title : task.title, hasDue ? due : task.due,
                            hasRepeat ? repeat : task.repeat, &error))
             return fail(error);

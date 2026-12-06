@@ -208,6 +208,63 @@ private slots:
         QVERIFY(!store.assign("nope", "", "", &error));
     }
 
+    void aTaskKeepsItsInstructionAndLog()
+    {
+        QTemporaryDir dir;
+        Store store(dir.filePath("tasks.json"));
+        QString id, error;
+        QVERIFY(store.add("Fix the build", {}, "", &id, &error, "/srv/projects/site", "claude"));
+        QVERIFY(store.setInstruction(id, "  Run the tests.\r\nFix what fails.\x01 ", &error));
+        QVERIFY(store.appendLog(id, "claude", "Two tests failed", &error));
+        QVERIFY(store.appendLog(id, "", "Looks right", &error));
+        QVERIFY(!store.appendLog(id, "claude", "  ", &error));
+        QVERIFY(!store.appendLog("nope", "claude", "Lost", &error));
+        QVERIFY(!store.setInstruction("nope", "Lost", &error));
+
+        Store::Data data;
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.tasks[0].instruction, QString("Run the tests.\nFix what fails."));
+        QCOMPARE(data.tasks[0].log.size(), 2);
+        QCOMPARE(data.tasks[0].log[0].by, QString("claude"));
+        QCOMPARE(data.tasks[0].log[0].text, QString("Two tests failed"));
+        QVERIFY(data.tasks[0].log[0].at.isValid());
+        QCOMPARE(data.tasks[0].log[1].by, QString("you"));
+
+        // Other changes leave both alone, and a move to the trash and back too.
+        QVERIFY(store.edit(id, "Fix the build today", {}, "", &error));
+        QVERIFY(store.remove(id, &error));
+        QVERIFY(store.restore(nullptr, &error));
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.tasks[0].log.size(), 2);
+        QVERIFY(!data.tasks[0].instruction.isEmpty());
+
+        // The agent is told the title, the instruction and how to report.
+        const QString prompt = Agents::prompt(data.tasks[0]);
+        QVERIFY(prompt.startsWith("Fix the build today\n\nRun the tests.\nFix what fails."));
+        QVERIFY(prompt.contains(QString("makase log %1 --by claude -- ").arg(id)));
+
+        QVERIFY(store.setInstruction(id, "", &error));
+        QVERIFY(!QJsonDocument::fromJson(read(store.path())).object().value("tasks").toArray()[0].toObject().contains("instruction"));
+    }
+
+    void theLogKeepsItsNewestLines()
+    {
+        QTemporaryDir dir;
+        QJsonArray log;
+        for (int i = 0; i < Store::MaxLog; ++i)
+            log.append(QJsonObject{{"at", "2026-12-01T10:00:00Z"}, {"by", "claude"}, {"text", QString("Line %1").arg(i)}});
+        write(dir.filePath("tasks.json"), QJsonDocument(QJsonObject{{"tasks", QJsonArray{QJsonObject{
+            {"id", "a"}, {"title", "Long work"}, {"log", log}}}}}).toJson());
+        Store store(dir.filePath("tasks.json"));
+        QString error;
+        QVERIFY(store.appendLog("a", "claude", "The last one", &error));
+        Store::Data data;
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.tasks[0].log.size(), int(Store::MaxLog));
+        QCOMPARE(data.tasks[0].log.first().text, QString("Line 1"));
+        QCOMPARE(data.tasks[0].log.last().text, QString("The last one"));
+    }
+
     void settingsAreKeptInTheFile()
     {
         QTemporaryDir dir;
@@ -454,8 +511,19 @@ private slots:
                 window->grabWindow().save(shots + "/" + name + ".png");
         };
         look("list");
-        QMetaObject::invokeMethod(window, "startEdit", Q_ARG(QVariant, backend.tasks()[0]));
-        look("form");
+        // The page of a task, with an instruction and a log to show.
+        const QString first = backend.tasks()[0].toMap().value("id").toString();
+        backend.setInstruction(first, "Ask for the opening hours.\nWrite them into the notes.");
+        backend.addNote(first, "The line was busy");
+        QMetaObject::invokeMethod(window, "openDetail", Q_ARG(QVariant, backend.tasks()[0]));
+        QCOMPARE(window->property("detailId").toString(), first);
+        look("task");
+        // A change on the page is saved as it is made.
+        QMetaObject::invokeMethod(window, "saveDetail", Q_ARG(QVariant, "2026-12-09"), Q_ARG(QVariant, "monthly"));
+        QCOMPARE(backend.tasks()[0].toMap().value("due").toString(), QString("2026-12-09"));
+        QCOMPARE(backend.tasks()[0].toMap().value("repeat").toString(), QString("monthly"));
+        QCOMPARE(backend.tasks()[0].toMap().value("instruction").toString(),
+                 QString("Ask for the opening hours.\nWrite them into the notes."));
         QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "folder"), Q_ARG(QVariant, QVariant()));
         QCOMPARE(window->property("pickerEntries").toList().size(), 3);
         look("folders");
@@ -486,6 +554,8 @@ private slots:
         window->setProperty("selectedId", other);
         look("row");
 
+        QMetaObject::invokeMethod(window, "closeDetail");
+        QCOMPARE(window->property("detailId").toString(), QString());
         window->setProperty("settingsVisible", true);
         look("settings");
         window->setProperty("settingsVisible", false);

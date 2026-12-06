@@ -94,6 +94,11 @@ void Backend::reload() {
         map["folderName"] = QFileInfo(task.folder).fileName();
         map["agent"] = task.agent;
         map["agentName"] = task.agent.isEmpty() ? QString() : Agents::name(task.agent);
+        map["instruction"] = task.instruction;
+        QVariantList log;
+        for (auto entry = task.log.crbegin(); entry != task.log.crend(); ++entry)
+            log.append(QVariantMap{{"at", entry->at.toLocalTime()}, {"by", entry->by}, {"text", entry->text}});
+        map["log"] = log;
         tasks.append(map);
     }
     m_tasks = tasks;
@@ -127,6 +132,16 @@ QString Backend::add(const QString &title, const QString &due, const QString &re
 void Backend::assign(const QString &id, const QString &folder, const QString &agent) {
     QString error;
     finish(m_store.assign(id, folder, agent, &error), error);
+}
+
+void Backend::setInstruction(const QString &id, const QString &instruction) {
+    QString error;
+    finish(m_store.setInstruction(id, instruction, &error), error);
+}
+
+void Backend::addNote(const QString &id, const QString &text) {
+    QString error;
+    finish(m_store.appendLog(id, "you", text, &error), error);
 }
 
 void Backend::addParent(const QString &folder) {
@@ -167,18 +182,19 @@ void Backend::createRemote(const QString &folder) {
 }
 
 void Backend::start(const QString &id) {
-    for (const QVariant &entry : m_tasks) {
-        const QVariantMap task = entry.toMap();
-        if (task.value("id").toString() != id)
-            continue;
-        QString error;
-        m_notice.clear();
-        if (!Agents::start(task.value("agent").toString(), task.value("folder").toString(),
-                           task.value("title").toString(), &error))
-            m_notice = error;
-        emit changed();
-        return;
+    Store::Data data;
+    QString error;
+    m_notice.clear();
+    if (m_store.read(&data, &error)) {
+        for (const Task &task : data.tasks) {
+            if (task.id != id)
+                continue;
+            if (!Agents::startTask(m_store, task, &error))
+                m_notice = error;
+            break;
+        }
     }
+    reload();
 }
 
 void Backend::zoomBy(int steps) {

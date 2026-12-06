@@ -13,18 +13,31 @@ vision below.
 
 - **Window** (`makase`, in the app list as Makase): add a task, give it a
   due date and a period (once, every day, week, month or year), mark it
-  done, change it, delete it. A task can also have a folder (the project it
-  is about) and an agent.
+  done, delete it. Each task has its own page (Enter, E or a double click)
+  with its date and period, its folder (the project it is about), its
+  agent, an instruction of any length, and a log.
 - **Bar panel**: the number of tasks overdue or due today beside the icon;
   the panel lists the tasks by date, ticks them off, deletes them, and adds
   a new one with a date from a calendar.
 - **Commands** for scripts and agents: `makase list`, `add`, `edit`, `done`,
-  `undone`, `delete`, `restore`, `start`, `projects`, `parents`, `folders`,
-  `remote`, `agents`, each with `--json`. `makase --help` lists them.
+  `undone`, `delete`, `restore`, `show`, `log`, `start`, `projects`,
+  `parents`, `folders`, `remote`, `agents`, each with `--json`. `makase --help` lists them.
 
 A repeating task that is marked done is not closed: it moves to its next
 date. A deleted task can be put back (Ctrl + Z in the window, Undo in the
 panel, `makase restore`); the last 20 are kept.
+
+### Instruction and log
+
+- **Instruction**: what should be done and how, written on the task's page.
+  It is saved as you leave the field or close the page.
+- **Log**: what happened to the task, the newest line on top. You add a note
+  on the page; an agent adds lines with `makase log <id> --by <agent> --
+  "<text>"`; Makase adds a line when it starts an agent. The last 500 lines
+  of a task are kept.
+- **What a started agent is told**: the title, then the instruction, then
+  how to write into the log. It is told not to mark the task done; that
+  stays with you.
 
 ### Folders and agents
 
@@ -43,8 +56,9 @@ panel, `makase restore`); the last 20 are kept.
   not a repository becomes one first. Nothing is committed for you.
 - **Agent**: any coding agent Omarchy can launch and that is installed
   (Claude Code, Codex, OpenCode and the others of `omarchy default agent`).
-  The arrow on a task's row, or S, opens that agent in a terminal in the
-  task's folder with the title as its first message, the way
+  The arrow on a task's row, S, or Start on the task's page opens that agent
+  in a terminal in the task's folder with the title and the instruction as
+  its first message, the way
   `omarchy agent` opens it: it does not stop to ask. Makase never starts an
   agent by itself.
 - **Size**: Ctrl + plus and Ctrl + minus make everything in the window
@@ -75,10 +89,10 @@ In the window:
 | Key | Does |
 |-----|------|
 | N | New task |
-| Enter | Add the task, or save the change |
+| Enter | Add the task, or open the selected one |
 | Up, Down (or K, J) | Move through the list |
 | Space | Mark done or not done |
-| E | Change the task |
+| E | Open the task: date, repeat, folder, agent, instruction, log |
 | D or Delete | Delete the task |
 | F | Give the task a folder, or change it |
 | A | Give the task an agent, or change it |
@@ -86,7 +100,7 @@ In the window:
 | , | Settings |
 | Ctrl + plus, Ctrl + minus | Larger, smaller (Ctrl + 0: the usual size) |
 | Ctrl + Z | Put the last deleted task back |
-| Esc | Leave the text field |
+| Esc | Leave the text field, or close the task |
 | ? | Show the keys |
 | Q | Quit |
 

@@ -26,8 +26,9 @@ ApplicationWindow {
     // The task under the keyboard cursor, by id so it stays put when the
     // list changes under it.
     property string selectedId: ""
-    // The task the form is changing; empty when the form adds a new one.
-    property string editingId: ""
+    // The task whose page is open; empty when none is.
+    property string detailId: ""
+    property bool detailCalendarOpen: false
     property string formDue: ""
     property string formRepeat: ""
     property string formFolder: ""
@@ -54,7 +55,10 @@ ApplicationWindow {
     }
     readonly property bool typing: input.activeFocus
     // The keys of the list are off while something else has them.
-    readonly property bool busy: typing || picker !== "" || settingsVisible
+    readonly property bool busy: typing || picker !== "" || settingsVisible || detailId !== ""
+    readonly property var detail: taskById(detailId)
+
+    onDetailChanged: if (detailId !== "" && detail === null) detailId = ""
 
     function projectAt(path) {
         for (const project of backend.projects)
@@ -105,7 +109,9 @@ ApplicationWindow {
 
     function closePicker() {
         picker = ""
-        if (pickerTaskId !== "")
+        if (detailId !== "")
+            detailKeys.forceActiveFocus()
+        else if (pickerTaskId !== "")
             keys.forceActiveFocus()
         else
             input.forceActiveFocus()
@@ -122,9 +128,65 @@ ApplicationWindow {
         const task = taskById(taskId)
         if (task)
             backend.assign(taskId, folder, task.agent)
-        // The form follows when it is open on the same task.
-        if (editingId === taskId)
-            formFolder = folder
+    }
+
+    // A task's page: everything about it, each change saved as it is made.
+    function openDetail(task) {
+        if (!task)
+            return
+        calendarOpen = false
+        detailCalendarOpen = false
+        selectedId = task.id
+        detailId = task.id
+        detailTitle.text = task.title
+        detailInstruction.text = task.instruction
+        detailNote.text = ""
+        backend.rescan()
+        detailKeys.forceActiveFocus()
+    }
+
+    // Saves what was typed into the title and the instruction, with the
+    // given date and period when they change too.
+    function saveDetail(due, repeat) {
+        const task = detail
+        if (!task)
+            return
+        const title = detailTitle.text.trim() || task.title
+        const newDue = due === undefined ? task.due : due
+        const newRepeat = repeat === undefined ? task.repeat : repeat
+        if (title !== task.title || newDue !== task.due || newRepeat !== task.repeat)
+            backend.edit(task.id, title, newDue, newRepeat)
+        if (detailInstruction.text.trim() !== task.instruction)
+            backend.setInstruction(task.id, detailInstruction.text)
+    }
+
+    function closeDetail() {
+        saveDetail()
+        detailId = ""
+        detailCalendarOpen = false
+        keys.forceActiveFocus()
+    }
+
+    function addNote() {
+        if (detailNote.text.trim() === "" || !detail)
+            return
+        backend.addNote(detail.id, detailNote.text)
+        detailNote.text = ""
+    }
+
+    function logWho(by) {
+        translator.language
+        if (by === "you")
+            return qsTr("You")
+        if (by === "makase")
+            return "Makase"
+        return backend.agentName(by)
+    }
+
+    function logTime(at) {
+        translator.language
+        const sameYear = at.getFullYear() === Model.parseKey(today).getFullYear()
+        return at.toLocaleString(Qt.locale(), sameYear ? "d MMM HH:mm" : "d MMM yyyy HH:mm")
     }
 
     function pick(entry) {
@@ -141,8 +203,6 @@ ApplicationWindow {
             setFolder(task.id, entry.value)
         } else if (task) {
             backend.assign(task.id, task.folder, entry.value)
-            if (editingId === task.id)
-                formAgent = entry.value
         } else if (picker === "folder") {
             formFolder = entry.value
         } else {
@@ -157,13 +217,18 @@ ApplicationWindow {
     }
 
     function start(task) {
-        if (task && task.agent !== "")
-            backend.start(task.id)
+        if (!task || task.agent === "")
+            return
+        if (detailId === task.id)
+            saveDetail()
+        backend.start(task.id)
     }
 
     function closeOverlays() {
         if (picker !== "")
             closePicker()
+        else if (detailId !== "")
+            closeDetail()
         else if (settingsVisible)
             settingsVisible = false
         else
@@ -241,7 +306,6 @@ ApplicationWindow {
     }
 
     function clearForm() {
-        editingId = ""
         input.text = ""
         formDue = ""
         formRepeat = ""
@@ -255,40 +319,16 @@ ApplicationWindow {
         if (title === "")
             return
         justDeleted = false
-        if (editingId !== "") {
-            backend.edit(editingId, title, formDue, formRepeat)
-            backend.assign(editingId, formFolder, formAgent)
-            selectedId = editingId
-            clearForm()
-            keys.forceActiveFocus()
-        } else {
-            // The field keeps the focus, the date, the folder and the agent,
-            // to add several in a row.
-            const id = backend.add(title, formDue, formRepeat, formFolder, formAgent)
-            if (id !== "")
-                selectedId = id
-            input.text = ""
-        }
+        // The field keeps the focus, the date, the folder and the agent, to
+        // add several in a row.
+        const id = backend.add(title, formDue, formRepeat, formFolder, formAgent)
+        if (id !== "")
+            selectedId = id
+        input.text = ""
     }
 
-    function startEdit(task) {
-        if (!task)
-            return
-        editingId = task.id
-        input.text = task.title
-        formDue = task.due
-        formRepeat = task.repeat
-        formFolder = task.folder
-        formAgent = task.agent
-        calendarOpen = false
-        input.forceActiveFocus()
-        input.selectAll()
-    }
-
-    // Escape leaves the field; a change in progress is dropped.
+    // Escape leaves the field.
     function leaveForm() {
-        if (editingId !== "")
-            clearForm()
         calendarOpen = false
         keys.forceActiveFocus()
     }
@@ -337,8 +377,8 @@ ApplicationWindow {
         // The cursor moves to the row that takes the deleted one's place.
         const index = ids.indexOf(task.id)
         const next = ids[index + 1] || ids[index - 1] || ""
-        if (editingId === task.id)
-            clearForm()
+        if (detailId === task.id)
+            detailId = ""
         backend.remove(task.id)
         if (selectedId === task.id || selectedId === "")
             selectedId = next
@@ -353,11 +393,11 @@ ApplicationWindow {
     }
 
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; enabled: win.helpVisible || win.settingsVisible || win.picker !== ""; onActivated: win.closeOverlays() }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; enabled: win.helpVisible || win.settingsVisible || win.picker !== "" || win.detailId !== ""; onActivated: win.closeOverlays() }
     Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: Qt.quit() }
     Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: { win.clearForm(); input.forceActiveFocus() } }
     Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.toggleDone(win.current) }
-    Shortcut { sequences: ["E", "Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.startEdit(win.current) }
+    Shortcut { sequences: ["E", "Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.openDetail(win.current) }
     Shortcut { sequences: ["D", "Delete"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.remove(win.current) }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.restore() }
     Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.move(1) }
@@ -517,7 +557,7 @@ ApplicationWindow {
                         anchors.fill: input
                         verticalAlignment: Text.AlignVCenter
                         visible: input.text === ""
-                        text: win.editingId !== "" ? qsTr("Task") : qsTr("New task")
+                        text: qsTr("New task")
                         font.pixelSize: 15
                         color: theme.dim
                         elide: Text.ElideRight
@@ -537,7 +577,7 @@ ApplicationWindow {
                     Label {
                         id: addLabel
                         anchors.centerIn: parent
-                        text: win.editingId !== "" ? qsTr("Save") : qsTr("Add")
+                        text: qsTr("Add")
                         font.pixelSize: 14
                         font.bold: true
                         color: addButton.ready ? theme.foreground : theme.dim
@@ -729,7 +769,7 @@ ApplicationWindow {
                                 HoverHandler { id: rowHover }
                                 TapHandler {
                                     onTapped: { win.selectedId = row.task.id; keys.forceActiveFocus() }
-                                    onDoubleTapped: win.startEdit(row.task)
+                                    onDoubleTapped: win.openDetail(row.task)
                                 }
 
                                 RowLayout {
@@ -868,6 +908,335 @@ ApplicationWindow {
                     text: qsTr("? for the keys")
                     font.pixelSize: 13
                     color: theme.dim
+                }
+            }
+        }
+
+        // A task's page: its title, date, period, folder and agent, the
+        // instruction for the agent, and the log of what was done.
+        Rectangle {
+            visible: win.detailId !== ""
+            anchors.fill: parent
+            color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.92)
+
+            TapHandler { onTapped: win.closeDetail() }
+
+            Rectangle {
+                id: detailKeys
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 32, 680)
+                height: parent.height - 32
+                radius: theme.radius
+                color: theme.background
+                border.width: 1
+                border.color: theme.dim
+
+                // A click inside takes the keys from a text field, which
+                // saves what was typed there.
+                TapHandler { onTapped: detailKeys.forceActiveFocus() }
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 20
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Check {
+                            checked: win.detail ? win.detail.done : false
+                            onToggled: { win.saveDetail(); win.toggleDone(win.detail) }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 38
+                            radius: theme.radius
+                            color: detailTitle.activeFocus ? theme.surface : "transparent"
+                            border.width: 1
+                            border.color: detailTitle.activeFocus ? theme.dim : theme.line
+
+                            TextInput {
+                                id: detailTitle
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+                                verticalAlignment: TextInput.AlignVCenter
+                                color: theme.foreground
+                                font.pixelSize: 15
+                                font.bold: true
+                                clip: true
+                                selectByMouse: true
+                                maximumLength: Model.MAX_TITLE
+                                selectionColor: theme.accent
+                                selectedTextColor: theme.accentForeground
+                                onEditingFinished: win.saveDetail()
+                                onAccepted: detailKeys.forceActiveFocus()
+                            }
+                        }
+
+                        Chip { text: qsTr("Close"); onClicked: win.closeDetail() }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        FormLabel { text: qsTr("Due") }
+                        Chip { text: qsTr("No date"); selected: win.detail !== null && win.detail.due === ""; onClicked: { win.saveDetail(""); win.detailCalendarOpen = false } }
+                        Chip { text: qsTr("Today"); selected: win.detail !== null && win.detail.due === win.today; onClicked: { win.saveDetail(win.today); win.detailCalendarOpen = false } }
+                        Chip { text: qsTr("Tomorrow"); selected: win.detail !== null && win.detail.due === win.tomorrow; onClicked: { win.saveDetail(win.tomorrow); win.detailCalendarOpen = false } }
+                        Chip {
+                            readonly property string due: win.detail ? win.detail.due : ""
+                            readonly property bool other: due !== "" && due !== win.today && due !== win.tomorrow
+                            text: (other ? win.dueLabel(due) : qsTr("Pick a date")) + (win.detailCalendarOpen ? "  ‹" : "  ›")
+                            selected: other
+                            onClicked: {
+                                win.detailCalendarOpen = !win.detailCalendarOpen
+                                if (win.detailCalendarOpen)
+                                    detailCalendar.show(due)
+                            }
+                        }
+                    }
+
+                    DueCalendar {
+                        id: detailCalendar
+                        visible: win.detailCalendarOpen
+                        Layout.leftMargin: 76
+                        selected: win.detail ? win.detail.due : ""
+                        today: win.today
+                        onPicked: function(key) { win.saveDetail(key); win.detailCalendarOpen = false }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        FormLabel { text: qsTr("Repeat") }
+                        Repeater {
+                            model: Model.REPEATS
+                            Chip {
+                                required property string modelData
+                                text: win.repeatLabel(modelData)
+                                selected: win.detail !== null && win.detail.repeat === modelData
+                                onClicked: win.saveDetail(undefined, modelData)
+                            }
+                        }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        readonly property string folder: win.detail ? win.detail.folder : ""
+                        readonly property var project: win.projectAt(folder)
+
+                        FormLabel { text: qsTr("Folder") }
+                        Chip {
+                            text: (parent.folder !== "" ? win.folderName(parent.folder) : qsTr("No folder")) + "  ›"
+                            selected: parent.folder !== ""
+                            onClicked: { win.saveDetail(); win.openPicker("folder", win.detail) }
+                        }
+                        Label {
+                            visible: parent.project !== null && parent.project.remote !== ""
+                            leftPadding: 8
+                            height: 28
+                            width: Math.min(implicitWidth, 320)
+                            verticalAlignment: Text.AlignVCenter
+                            text: parent.project ? parent.project.remote : ""
+                            textFormat: Text.PlainText
+                            font.pixelSize: 13
+                            color: theme.dim
+                            elide: Text.ElideMiddle
+                        }
+                        Chip {
+                            visible: parent.folder !== "" && (parent.project === null || parent.project.remote === "")
+                            text: backend.creating === parent.folder ? qsTr("Creating the remote…") : qsTr("Create remote")
+                            onClicked: backend.createRemote(parent.folder)
+                        }
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+
+                        readonly property string agent: win.detail ? win.detail.agent : ""
+
+                        FormLabel { text: qsTr("Agent") }
+                        Chip {
+                            text: (parent.agent !== "" ? backend.agentName(parent.agent) : qsTr("No agent")) + "  ›"
+                            selected: parent.agent !== ""
+                            onClicked: { win.saveDetail(); win.openPicker("agent", win.detail) }
+                        }
+                        Chip {
+                            visible: parent.agent !== ""
+                            text: "▸  " + qsTr("Start")
+                            selected: true
+                            onClicked: win.start(win.detail)
+                        }
+                    }
+
+                    Label {
+                        visible: backend.notice !== ""
+                        Layout.fillWidth: true
+                        text: backend.notice
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                        font.pixelSize: 13
+                        color: theme.urgent
+                    }
+
+                    Label {
+                        Layout.topMargin: 4
+                        text: qsTr("Instruction")
+                        font.pixelSize: 13
+                        color: theme.dim
+                    }
+
+                    // What the agent is told, after the title.
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: 160
+                        Layout.minimumHeight: 70
+                        radius: theme.radius
+                        color: detailInstruction.activeFocus ? theme.surface : "transparent"
+                        border.width: 1
+                        border.color: detailInstruction.activeFocus ? theme.dim : theme.line
+
+                        Flickable {
+                            id: instructionFlick
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            contentWidth: width
+                            contentHeight: Math.max(height, detailInstruction.contentHeight)
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                            TextEdit {
+                                id: detailInstruction
+                                width: instructionFlick.width - 10
+                                height: instructionFlick.contentHeight
+                                textFormat: TextEdit.PlainText
+                                wrapMode: TextEdit.Wrap
+                                color: theme.foreground
+                                font.pixelSize: 14
+                                selectByMouse: true
+                                selectionColor: theme.accent
+                                selectedTextColor: theme.accentForeground
+                                onActiveFocusChanged: if (!activeFocus) win.saveDetail()
+                                // The line being typed stays in view.
+                                onCursorRectangleChanged: {
+                                    if (cursorRectangle.y < instructionFlick.contentY)
+                                        instructionFlick.contentY = cursorRectangle.y
+                                    else if (cursorRectangle.y + cursorRectangle.height > instructionFlick.contentY + instructionFlick.height)
+                                        instructionFlick.contentY = cursorRectangle.y + cursorRectangle.height - instructionFlick.height
+                                }
+                            }
+                        }
+
+                        Label {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            visible: detailInstruction.text === "" && !detailInstruction.activeFocus
+                            text: qsTr("What should be done, and how. The agent gets this after the title.")
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 14
+                            color: theme.dim
+                        }
+                    }
+
+                    Label {
+                        Layout.topMargin: 4
+                        text: qsTr("Log")
+                        font.pixelSize: 13
+                        color: theme.dim
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 36
+                        radius: theme.radius
+                        color: detailNote.activeFocus ? theme.surface : "transparent"
+                        border.width: 1
+                        border.color: detailNote.activeFocus ? theme.dim : theme.line
+
+                        TextInput {
+                            id: detailNote
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: theme.foreground
+                            font.pixelSize: 14
+                            clip: true
+                            selectByMouse: true
+                            selectionColor: theme.accent
+                            selectedTextColor: theme.accentForeground
+                            onAccepted: win.addNote()
+                        }
+
+                        Label {
+                            anchors.fill: detailNote
+                            verticalAlignment: Text.AlignVCenter
+                            visible: detailNote.text === ""
+                            text: qsTr("Add a note and press Enter")
+                            font.pixelSize: 14
+                            color: theme.dim
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    // The newest line on top; the agent writes here with
+                    // `makase log`.
+                    ListView {
+                        id: logList
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.preferredHeight: 160
+                        Layout.minimumHeight: 60
+                        clip: true
+                        spacing: 8
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: win.detail ? win.detail.log : []
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        delegate: Column {
+                            id: logRow
+                            required property var modelData
+                            width: ListView.view.width - 14
+                            spacing: 2
+
+                            Label {
+                                width: parent.width
+                                text: win.logTime(logRow.modelData.at) + "  ·  " + win.logWho(logRow.modelData.by)
+                                textFormat: Text.PlainText
+                                font.pixelSize: 12
+                                color: theme.dim
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                width: parent.width
+                                text: logRow.modelData.text
+                                textFormat: Text.PlainText
+                                wrapMode: Text.Wrap
+                                font.pixelSize: 14
+                            }
+                        }
+
+                        Label {
+                            visible: logList.count === 0
+                            text: qsTr("Nothing yet. An agent started from here writes what it did.")
+                            width: logList.width
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: 13
+                            color: theme.dim
+                        }
+                    }
                 }
             }
         }
@@ -1154,10 +1523,10 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             ["N", qsTr("New task")],
-                            ["Enter", qsTr("Add the task, or save the change")],
+                            ["Enter", qsTr("Add the task, or open the selected one")],
                             ["↑ ↓", qsTr("Move through the list")],
                             ["Space", qsTr("Mark done or not done")],
-                            ["E", qsTr("Change the task")],
+                            ["E", qsTr("Open the task: date, repeat, instruction, log")],
                             ["D", qsTr("Delete the task")],
                             ["F", qsTr("Give the task a folder")],
                             ["A", qsTr("Give the task an agent")],

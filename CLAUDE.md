@@ -43,6 +43,11 @@ pictures: the pictures use made-up tasks.
   `settings`, written by `Store` like everything else.
 - A remote is shown through `Projects::shortRemote`, which drops a login or
   token written into the address. Never show or log the raw address.
+- The instruction and the log lines are text of several lines from the user
+  and from agents: shown with `Text.PlainText`, cleaned by
+  `Store::cleanText`. The log is only added to, never rewritten.
+- An agent gets `Agents::prompt`: title, instruction, how to log. It is not
+  told to mark a task done; whether it may is still an open question.
 - A remote is made, and an agent started, only when the user asks for that
   one (a click, a key, a command). Tests replace `gh` with a script; never
   run the real one in a check.

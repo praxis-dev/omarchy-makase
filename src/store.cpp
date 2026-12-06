@@ -84,6 +84,11 @@ QJsonObject Task::toJson() const {
     if (completed.isValid()) object["completed"] = stamp(completed); else object.remove("completed");
     if (!folder.isEmpty()) object["folder"] = folder; else object.remove("folder");
     if (!agent.isEmpty()) object["agent"] = agent; else object.remove("agent");
+    if (!instruction.isEmpty()) object["instruction"] = instruction; else object.remove("instruction");
+    QJsonArray entries;
+    for (const LogEntry &entry : log)
+        entries.append(QJsonObject{{"at", stamp(entry.at)}, {"by", entry.by}, {"text", entry.text}});
+    if (!entries.isEmpty()) object["log"] = entries; else object.remove("log");
     return object;
 }
 
@@ -101,6 +106,13 @@ Task Task::fromJson(const QJsonObject &object) {
     task.folder = Store::cleanFolder(object.value("folder").toString());
     const QString agent = object.value("agent").toString();
     task.agent = Store::validAgent(agent) ? agent : QString();
+    task.instruction = Store::cleanText(object.value("instruction").toString(), Store::MaxInstruction);
+    for (const auto &value : object.value("log").toArray()) {
+        const QJsonObject entry = value.toObject();
+        const QString text = Store::cleanText(entry.value("text").toString(), Store::MaxLogText);
+        if (!text.isEmpty())
+            task.log.append({fromStamp(entry.value("at")), Store::cleanTitle(entry.value("by").toString()).left(40), text});
+    }
     return task;
 }
 
@@ -125,6 +137,11 @@ QString Store::cleanFolder(const QString &folder) {
     if (!folder.startsWith('/') || folder.contains(control))
         return {};
     return QDir::cleanPath(folder);
+}
+
+QString Store::cleanText(const QString &text, int limit) {
+    static const QRegularExpression control("[\\x00-\\x08\\x0b-\\x1f\\x7f]");
+    return QString(text).replace("\r\n", "\n").replace(control, " ").trimmed().left(limit);
 }
 
 bool Store::validAgent(const QString &agent) {
@@ -336,6 +353,35 @@ bool Store::assign(const QString &id, const QString &folder, const QString &agen
             return unknown(id, problem);
         data.tasks[index].folder = cleanedFolder;
         data.tasks[index].agent = agent;
+        return true;
+    }, error);
+}
+
+bool Store::setInstruction(const QString &id, const QString &instruction, QString *error) {
+    return change([&](Data &data, QString *problem) {
+        const int index = indexOf(data.tasks, id);
+        if (index < 0)
+            return unknown(id, problem);
+        data.tasks[index].instruction = cleanText(instruction, MaxInstruction);
+        return true;
+    }, error);
+}
+
+bool Store::appendLog(const QString &id, const QString &by, const QString &text, QString *error) {
+    const QString clean = cleanText(text, MaxLogText);
+    if (clean.isEmpty()) {
+        if (error) *error = "A log line needs text";
+        return false;
+    }
+    return change([&](Data &data, QString *problem) {
+        const int index = indexOf(data.tasks, id);
+        if (index < 0)
+            return unknown(id, problem);
+        QList<LogEntry> &log = data.tasks[index].log;
+        const QString who = cleanTitle(by).left(40);
+        log.append({QDateTime::currentDateTimeUtc(), who.isEmpty() ? QString("you") : who, clean});
+        while (log.size() > MaxLog)
+            log.removeFirst();
         return true;
     }, error);
 }

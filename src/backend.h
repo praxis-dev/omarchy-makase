@@ -28,8 +28,9 @@ public:
     explicit Backend(const QString &path = {}, QObject *parent = nullptr);
 
     // Open items first, by date; each a map of id, title, due (yyyy-MM-dd
-    // or empty), repeat, done, bucket, folder, folderName, agent and
-    // agentName.
+    // or empty), repeat, done, bucket, folder, folderName, agent,
+    // agentName, instruction and log (the newest line first, each a map of
+    // at, by and text).
     QVariantList tasks() const { return m_tasks; }
     QString todayKey() const { return m_today.toString("yyyy-MM-dd"); }
     bool canRestore() const { return m_canRestore; }
@@ -49,6 +50,9 @@ public:
     Q_INVOKABLE QString add(const QString &title, const QString &due, const QString &repeat,
                             const QString &folder = {}, const QString &agent = {});
     Q_INVOKABLE void assign(const QString &id, const QString &folder, const QString &agent);
+    Q_INVOKABLE void setInstruction(const QString &id, const QString &instruction);
+    // A line in the task's log from the user.
+    Q_INVOKABLE void addNote(const QString &id, const QString &text);
     // A folder comes as a path or as the file:// address a folder dialog
     // gives. addFolder returns the path as it is kept.
     Q_INVOKABLE void addParent(const QString &folder);
@@ -59,7 +63,8 @@ public:
     Q_INVOKABLE void rescan();
     // Runs `makase remote` beside the window, which stays usable meanwhile.
     Q_INVOKABLE void createRemote(const QString &folder);
-    // Opens the task's agent in the task's folder with the title as prompt.
+    // Opens the task's agent in the task's folder, with the title and the
+    // instruction as its first message.
     Q_INVOKABLE void start(const QString &id);
     Q_INVOKABLE void zoomBy(int steps);
     Q_INVOKABLE void resetZoom();

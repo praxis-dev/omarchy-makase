@@ -64,3 +64,25 @@ bool Agents::start(const QString &agent, const QString &folder, const QString &p
         return fail(QString("Cannot run %1").arg(launcher));
     return true;
 }
+
+QString Agents::prompt(const Task &task) {
+    QString text = task.title;
+    if (!task.instruction.isEmpty())
+        text += "\n\n" + task.instruction;
+    // The agent reports into the log; marking the task done stays with the user.
+    text += QString("\n\nThis is task %1 of the Makase to-do list. Write what you did, what you found and what "
+                    "you need from me into its log, one short entry each time, with:\n"
+                    "makase log %1 --by %2 -- \"<text>\"\n"
+                    "Write a last entry when the task is finished. Do not mark the task done yourself.")
+                .arg(task.id, task.agent);
+    return text;
+}
+
+bool Agents::startTask(Store &store, const Task &task, QString *error) {
+    if (!start(task.agent, task.folder, prompt(task), error))
+        return false;
+    const QString where = task.folder.isEmpty() ? QString() : QString(" in %1").arg(task.folder);
+    // The agent is running whether or not the line could be written.
+    store.appendLog(task.id, "makase", QString("Started %1%2").arg(name(task.agent), where), nullptr);
+    return true;
+}
