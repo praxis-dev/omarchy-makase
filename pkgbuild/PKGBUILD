@@ -1,5 +1,5 @@
 pkgname=makase
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc='A to-do list for Omarchy: a window for planning and a panel for the bar'
 arch=('x86_64' 'aarch64')

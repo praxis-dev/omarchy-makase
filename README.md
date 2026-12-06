@@ -61,8 +61,11 @@ panel, `makase restore`); the last 20 are kept.
   its first message, the way
   `omarchy agent` opens it: it does not stop to ask. Makase never starts an
   agent by itself.
-- **Size**: Ctrl + plus and Ctrl + minus make everything in the window
-  larger or smaller, Ctrl + 0 puts the usual size back. The size is kept.
+- **Size**: the text in the window is the size of the text in Omarchy's bar
+  and panels (`[font] base-size` in `~/.config/omarchy/shell.toml`, else the
+  theme's, else 12 pixels) and follows a change of it. Ctrl + plus and
+  Ctrl + minus make everything larger or smaller from there, Ctrl + 0 goes
+  back to the system's size. Your own size is kept.
 
 The tasks are in `~/.local/share/makase/tasks.json`. Installing, updating
 and removing Makase never touch that file.

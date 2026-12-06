@@ -218,7 +218,9 @@ bool Store::read(Data *data, QString *error) const {
     const QJsonObject settings = data->raw.value("settings").toObject();
     data->parents = folderList(settings.value("parents"));
     data->folders = folderList(settings.value("folders"));
-    data->zoom = cleanZoom(settings.value("zoom").toDouble(1.0));
+    // "scale" counts from the system's font size. The "zoom" of version
+    // 0.2 counted from a fixed size; it is left in the file and not read.
+    data->zoom = cleanZoom(settings.value("scale").toDouble(1.0));
     return true;
 }
 
@@ -231,7 +233,7 @@ bool Store::write(const Data &data, QString *error) const {
     QJsonObject settings = object.value("settings").toObject();
     settings["parents"] = toArray(data.parents);
     settings["folders"] = toArray(data.folders);
-    settings["zoom"] = data.zoom;
+    settings["scale"] = data.zoom;
     object["settings"] = settings;
     // Written beside the file and renamed over it, so a crash halfway leaves
     // the old list whole.

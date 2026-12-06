@@ -26,6 +26,11 @@ ApplicationWindow {
     // The task under the keyboard cursor, by id so it stays put when the
     // list changes under it.
     property string selectedId: ""
+    // The window is drawn for a task title of 15 pixels. With no zoom of
+    // the user's it is scaled so that title is the size of the text in
+    // Omarchy's bar and panels; Ctrl + plus and minus count from there.
+    readonly property real zoom: backend.zoom * theme.fontSize / 15
+
     // The task whose page is open; empty when none is.
     property string detailId: ""
     property bool detailCalendarOpen: false
@@ -478,9 +483,9 @@ ApplicationWindow {
         id: keys
         // Drawn at the window's size divided by the zoom and then scaled up
         // by it, so everything grows together and still fills the window.
-        width: win.contentItem.width / backend.zoom
-        height: win.contentItem.height / backend.zoom
-        scale: backend.zoom
+        width: win.contentItem.width / win.zoom
+        height: win.contentItem.height / win.zoom
+        scale: win.zoom
         transformOrigin: Item.TopLeft
         focus: true
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft

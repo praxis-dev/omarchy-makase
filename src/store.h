@@ -44,7 +44,8 @@ public:
         // Deleted items, newest last, so a delete can be taken back.
         QList<Task> trash;
         // Settings. Parents: folders whose subfolders are projects. Folders:
-        // projects added one by one. Zoom: the size of the window's contents.
+        // projects added one by one. Zoom: the size of the window's contents,
+        // as a share of the size the system's font gives them.
         QStringList parents;
         QStringList folders;
         double zoom = 1.0;

@@ -26,7 +26,7 @@
 #include "translator.h"
 
 namespace {
-const char *Version = "0.3.0";
+const char *Version = "0.3.1";
 
 const char *Usage =
     "makase                     open the window\n"

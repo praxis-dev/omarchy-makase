@@ -570,6 +570,28 @@ private slots:
         Theme theme(dir.path());
         QCOMPARE(theme.accent(), QString("#FFD60A"));
         QCOMPARE(theme.accentForeground(), QString("black"));
+        QCOMPARE(theme.fontSize(), 12);
+    }
+
+    void textIsTheSizeOfTheSystems()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("theme"));
+        write(dir.filePath("theme/shell.toml"), "[bar]\nbase-size = 40\n\n[font]  # sizes\nfamily = \"monospace\"\nbase-size = 14\n");
+        QCOMPARE(Theme::readBaseSize(dir.filePath("theme/shell.toml")), 14);
+        QCOMPARE(Theme::readBaseSize(dir.filePath("none.toml")), 0);
+        QCOMPARE(Theme(dir.path()).fontSize(), 14);
+        // The user's own setting wins over the theme's.
+        write(dir.filePath("shell.toml"), "[font]\nbase-size = 11 # as the terminal\n");
+        QCOMPARE(Theme(dir.path()).fontSize(), 11);
+
+        // The zoom of version 0.2 is not taken for the new one.
+        write(dir.filePath("tasks.json"), R"({"tasks": [], "settings": {"zoom": 0.7}})");
+        Store store(dir.filePath("tasks.json"));
+        Store::Data data;
+        QString error;
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.zoom, 1.0);
     }
 
     void translatorPicksPluralForms()
