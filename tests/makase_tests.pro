@@ -5,6 +5,6 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
-HEADERS += ../src/backend.h ../src/store.h ../src/theme.h ../src/translator.h
-SOURCES += makase_tests.cpp ../src/backend.cpp ../src/store.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/agents.h ../src/backend.h ../src/projects.h ../src/store.h ../src/theme.h ../src/translator.h
+SOURCES += makase_tests.cpp ../src/agents.cpp ../src/backend.cpp ../src/projects.cpp ../src/store.cpp ../src/theme.cpp ../src/translator.cpp
 RESOURCES += ../src/resources.qrc

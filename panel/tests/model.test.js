@@ -115,3 +115,12 @@ test("a month is six weeks from the first day of the week", () => {
   assert.deepStrictEqual(Model.stepMonth(2026, 11, 1), { year: 2027, month: 0 })
   assert.deepStrictEqual(Model.stepMonth(2026, 0, -1), { year: 2025, month: 11 })
 })
+
+test("a task's folder is named by its last part", () => {
+  assert.strictEqual(Model.folderName("/srv/projects/website"), "website")
+  assert.strictEqual(Model.folderName("/srv/projects/website/"), "website")
+  assert.strictEqual(Model.folderName("website"), "")
+  assert.strictEqual(Model.folderName(undefined), "")
+  const store = Model.parseStore(JSON.stringify({ tasks: [{ id: "a", title: "Fix the form", folder: "/srv/projects/website", agent: "claude" }] }))
+  assert.strictEqual(store.tasks[0].folderName, "website")
+})

@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 #include <QUuid>
 #include <algorithm>
+#include <cmath>
 
 namespace {
 const char *DateFormat = "yyyy-MM-dd";
@@ -47,6 +48,23 @@ int indexOf(const QList<Task> &tasks, const QString &id) {
     return -1;
 }
 
+QJsonArray toArray(const QStringList &list) {
+    QJsonArray array;
+    for (const QString &entry : list)
+        array.append(entry);
+    return array;
+}
+
+QStringList folderList(const QJsonValue &value) {
+    QStringList list;
+    for (const auto &entry : value.toArray()) {
+        const QString folder = Store::cleanFolder(entry.toString());
+        if (!folder.isEmpty() && !list.contains(folder))
+            list.append(folder);
+    }
+    return list;
+}
+
 bool unknown(const QString &id, QString *error) {
     if (error)
         *error = QString("No task with the id %1").arg(id);
@@ -64,6 +82,8 @@ QJsonObject Task::toJson() const {
     if (due.isValid()) object["due"] = due.toString(DateFormat); else object.remove("due");
     if (!repeat.isEmpty()) object["repeat"] = repeat; else object.remove("repeat");
     if (completed.isValid()) object["completed"] = stamp(completed); else object.remove("completed");
+    if (!folder.isEmpty()) object["folder"] = folder; else object.remove("folder");
+    if (!agent.isEmpty()) object["agent"] = agent; else object.remove("agent");
     return object;
 }
 
@@ -78,6 +98,9 @@ Task Task::fromJson(const QJsonObject &object) {
     task.done = object.value("done").toBool();
     task.created = fromStamp(object.value("created"));
     task.completed = fromStamp(object.value("completed"));
+    task.folder = Store::cleanFolder(object.value("folder").toString());
+    const QString agent = object.value("agent").toString();
+    task.agent = Store::validAgent(agent) ? agent : QString();
     return task;
 }
 
@@ -95,6 +118,25 @@ bool Store::validRepeat(const QString &repeat) {
 QString Store::cleanTitle(const QString &title) {
     static const QRegularExpression control("[\\x00-\\x1f\\x7f]");
     return QString(title).replace(control, " ").simplified().left(MaxTitle);
+}
+
+QString Store::cleanFolder(const QString &folder) {
+    static const QRegularExpression control("[\\x00-\\x1f\\x7f]");
+    if (!folder.startsWith('/') || folder.contains(control))
+        return {};
+    return QDir::cleanPath(folder);
+}
+
+bool Store::validAgent(const QString &agent) {
+    static const QRegularExpression id("^[a-z0-9][a-z0-9-]{0,31}$");
+    return agent.isEmpty() || id.match(agent).hasMatch();
+}
+
+double Store::cleanZoom(double zoom) {
+    if (!(zoom > 0))
+        return 1.0;
+    // In steps of a tenth, so stepping up and down lands on the same sizes.
+    return std::clamp(std::round(zoom * 10) / 10, MinZoom, MaxZoom);
 }
 
 QDate Store::nextDue(const QDate &due, const QString &repeat, const QDate &today) {
@@ -156,6 +198,10 @@ bool Store::read(Data *data, QString *error) const {
     data->raw = document.object();
     data->tasks = fromArray(data->raw.value("tasks"));
     data->trash = fromArray(data->raw.value("trash"));
+    const QJsonObject settings = data->raw.value("settings").toObject();
+    data->parents = folderList(settings.value("parents"));
+    data->folders = folderList(settings.value("folders"));
+    data->zoom = cleanZoom(settings.value("zoom").toDouble(1.0));
     return true;
 }
 
@@ -164,6 +210,12 @@ bool Store::write(const Data &data, QString *error) const {
     object["version"] = 1;
     object["tasks"] = toArray(data.tasks);
     object["trash"] = toArray(data.trash);
+    // Settings the code does not know are kept, like the fields of a task.
+    QJsonObject settings = object.value("settings").toObject();
+    settings["parents"] = toArray(data.parents);
+    settings["folders"] = toArray(data.folders);
+    settings["zoom"] = data.zoom;
+    object["settings"] = settings;
     // Written beside the file and renamed over it, so a crash halfway leaves
     // the old list whole.
     QSaveFile file(m_path);
@@ -189,7 +241,27 @@ bool Store::change(const std::function<bool(Data &, QString *)> &apply, QString 
     return read(&data, error) && apply(data, error) && write(data, error);
 }
 
-bool Store::add(const QString &title, const QDate &due, const QString &repeat, QString *id, QString *error) {
+namespace {
+// Sets *clean to the folder as it is kept; false when it is not a full path.
+bool checkAssignment(const QString &folder, const QString &agent, QString *clean, QString *error) {
+    *clean = Store::cleanFolder(folder);
+    if (!folder.isEmpty() && clean->isEmpty()) {
+        if (error) *error = QString("%1 is not a full path to a folder").arg(folder);
+        return false;
+    }
+    if (!Store::validAgent(agent)) {
+        if (error) *error = QString("%1 is not the id of an agent").arg(agent);
+        return false;
+    }
+    return true;
+}
+}
+
+bool Store::add(const QString &title, const QDate &due, const QString &repeat, QString *id, QString *error,
+                const QString &folder, const QString &agent) {
+    QString cleanedFolder;
+    if (!checkAssignment(folder, agent, &cleanedFolder, error))
+        return false;
     const QString clean = cleanTitle(title);
     if (clean.isEmpty()) {
         if (error) *error = "A task needs a title";
@@ -207,6 +279,8 @@ bool Store::add(const QString &title, const QDate &due, const QString &repeat, Q
         task.title = clean;
         task.due = due;
         task.repeat = repeat;
+        task.folder = cleanedFolder;
+        task.agent = agent;
         task.created = QDateTime::currentDateTimeUtc();
         data.tasks.append(task);
         if (id) *id = task.id;
@@ -248,6 +322,49 @@ bool Store::edit(const QString &id, const QString &title, const QDate &due, cons
         data.tasks[index].title = clean;
         data.tasks[index].due = due;
         data.tasks[index].repeat = repeat;
+        return true;
+    }, error);
+}
+
+bool Store::assign(const QString &id, const QString &folder, const QString &agent, QString *error) {
+    QString cleanedFolder;
+    if (!checkAssignment(folder, agent, &cleanedFolder, error))
+        return false;
+    return change([&](Data &data, QString *problem) {
+        const int index = indexOf(data.tasks, id);
+        if (index < 0)
+            return unknown(id, problem);
+        data.tasks[index].folder = cleanedFolder;
+        data.tasks[index].agent = agent;
+        return true;
+    }, error);
+}
+
+bool Store::setListed(QStringList Data::*list, const QString &folder, bool listed, QString *error) {
+    const QString clean = cleanFolder(folder);
+    if (clean.isEmpty()) {
+        if (error) *error = QString("%1 is not a full path to a folder").arg(folder);
+        return false;
+    }
+    return change([&](Data &data, QString *) {
+        (data.*list).removeAll(clean);
+        if (listed)
+            (data.*list).append(clean);
+        return true;
+    }, error);
+}
+
+bool Store::setParent(const QString &folder, bool listed, QString *error) {
+    return setListed(&Data::parents, folder, listed, error);
+}
+
+bool Store::setFolder(const QString &folder, bool listed, QString *error) {
+    return setListed(&Data::folders, folder, listed, error);
+}
+
+bool Store::setZoom(double zoom, QString *error) {
+    return change([&](Data &data, QString *) {
+        data.zoom = cleanZoom(zoom);
         return true;
     }, error);
 }

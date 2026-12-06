@@ -1,6 +1,16 @@
 {
-  "%n to do": { "one": "%n дело", "few": "%n дела", "many": "%n дел", "other": "%n дела" },
-  "%n overdue": { "one": "%n просрочено", "few": "%n просрочено", "many": "%n просрочено", "other": "%n просрочено" },
+  "%n to do": {
+    "one": "%n дело",
+    "few": "%n дела",
+    "many": "%n дел",
+    "other": "%n дела"
+  },
+  "%n overdue": {
+    "one": "%n просрочено",
+    "few": "%n просрочено",
+    "many": "%n просрочено",
+    "other": "%n просрочено"
+  },
   "%1 · %2": "%1 · %2",
   "Nothing to do": "Дел нет",
   "Today": "Сегодня",
@@ -34,5 +44,22 @@
   "Put the last deleted task back": "Вернуть последнее удалённое дело",
   "Leave the text field": "Выйти из поля ввода",
   "Show or hide this list": "Показать или скрыть этот список",
-  "Quit": "Выйти"
+  "Quit": "Выйти",
+  "Folder": "Папка",
+  "No folder": "Без папки",
+  "No remote": "Нет удалённого репозитория",
+  "Agent": "Агент",
+  "No agent": "Без агента",
+  "+ Folder…": "+ Папка…",
+  "Create remote": "Создать удалённый репозиторий",
+  "Creating the remote…": "Создаётся…",
+  "Settings": "Настройки",
+  "Parent folders": "Родительские папки",
+  "Every folder directly inside a parent folder is offered as a project.": "Каждая папка непосредственно внутри родительской предлагается как проект.",
+  "Remove": "Убрать",
+  "+ Parent folder…": "+ Родительская папка…",
+  "Projects": "Проекты",
+  "No projects yet. Add a parent folder, or one folder by itself.": "Проектов пока нет. Добавьте родительскую папку или одну папку отдельно.",
+  "Start the task's agent": "Запустить агента дела",
+  "Larger or smaller; Ctrl + 0 for the usual size": "Крупнее или мельче; Ctrl + 0 — обычный размер"
 }

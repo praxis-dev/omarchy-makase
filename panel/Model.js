@@ -56,6 +56,13 @@ function cleanTitle(title) {
     .replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TITLE)
 }
 
+// The last part of a task's folder, which is how the list names it.
+function folderName(folder) {
+  if (typeof folder !== "string" || folder.charAt(0) !== "/") return ""
+  var parts = folder.replace(/[\u0000-\u001f\u007f]/g, " ").split("/").filter(function(part) { return part !== "" })
+  return parts.length > 0 ? parts[parts.length - 1] : ""
+}
+
 // The tasks of the file, each with only the fields the list shows. A broken
 // file is an empty list marked as failed.
 function parseStore(raw) {
@@ -79,6 +86,7 @@ function parseStore(raw) {
       due: validKey(entry.due) ? entry.due : "",
       repeat: REPEATS.indexOf(entry.repeat) > 0 ? entry.repeat : "",
       done: entry.done === true,
+      folderName: folderName(entry.folder),
       created: typeof entry.created === "string" ? entry.created : "",
       completed: typeof entry.completed === "string" ? entry.completed : ""
     })
@@ -202,5 +210,5 @@ function stepMonth(year, month, by) {
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { GLYPHS, REPEATS, BUCKETS, MAX_TITLE, dateKey, validKey, parseKey, addDays, diffDays, cleanTitle, parseStore, bucket, sorted, sections, rows, taskIds, counts, relativeDay, monthGrid, weekdays, stepMonth }
+  module.exports = { GLYPHS, REPEATS, BUCKETS, MAX_TITLE, dateKey, validKey, parseKey, addDays, diffDays, cleanTitle, folderName, parseStore, bucket, sorted, sections, rows, taskIds, counts, relativeDay, monthGrid, weekdays, stepMonth }
 }

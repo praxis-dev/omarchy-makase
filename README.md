@@ -13,17 +13,39 @@ vision below.
 
 - **Window** (`makase`, in the app list as Makase): add a task, give it a
   due date and a period (once, every day, week, month or year), mark it
-  done, change it, delete it.
+  done, change it, delete it. A task can also have a folder (the project it
+  is about) and an agent.
 - **Bar panel**: the number of tasks overdue or due today beside the icon;
   the panel lists the tasks by date, ticks them off, deletes them, and adds
   a new one with a date from a calendar.
 - **Commands** for scripts and agents: `makase list`, `add`, `edit`, `done`,
-  `undone`, `delete`, `restore`, each with `--json`. `makase --help` lists
-  them.
+  `undone`, `delete`, `restore`, `start`, `projects`, `parents`, `folders`,
+  `remote`, `agents`, each with `--json`. `makase --help` lists them.
 
 A repeating task that is marked done is not closed: it moves to its next
 date. A deleted task can be put back (Ctrl + Z in the window, Undo in the
 panel, `makase restore`); the last 20 are kept.
+
+### Folders and agents
+
+- **Folder**: in the form, Folder opens the list of projects; type to narrow
+  it. The list holds every folder directly inside a *parent folder*, and the
+  folders added one by one with "+ Folder…".
+- **Settings** (the comma key, or Settings at the bottom): add and remove
+  parent folders, and see every project with its remote.
+- **Remote**: a project shows where it is pushed, without any login written
+  into the address. One with no remote has a "Create remote" button: it
+  makes a **private** GitHub repository named after the folder with `gh`,
+  sets it as `origin` and pushes what is already committed. A folder that is
+  not a repository becomes one first. Nothing is committed for you.
+- **Agent**: any coding agent Omarchy can launch and that is installed
+  (Claude Code, Codex, OpenCode and the others of `omarchy default agent`).
+  The arrow on a task's row, or S, opens that agent in a terminal in the
+  task's folder with the title as its first message, the way
+  `omarchy agent` opens it: it does not stop to ask. Makase never starts an
+  agent by itself.
+- **Size**: Ctrl + plus and Ctrl + minus make everything in the window
+  larger or smaller, Ctrl + 0 puts the usual size back. The size is kept.
 
 The tasks are in `~/.local/share/makase/tasks.json`. Installing, updating
 and removing Makase never touch that file.
@@ -55,6 +77,9 @@ In the window:
 | Space | Mark done or not done |
 | E | Change the task |
 | D or Delete | Delete the task |
+| S | Start the task's agent |
+| , | Settings |
+| Ctrl + plus, Ctrl + minus | Larger, smaller (Ctrl + 0: the usual size) |
 | Ctrl + Z | Put the last deleted task back |
 | Esc | Leave the text field |
 | ? | Show the keys |

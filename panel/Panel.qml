@@ -717,6 +717,17 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
+        visible: text !== ""
+        Layout.maximumWidth: Style.space(110)
+        text: row.task.folderName || ""
+        color: root.dim
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.caption
+        elide: Text.ElideRight
+      }
+
+      Text {
+        textFormat: Text.PlainText
         visible: (row.task.repeat || "") !== ""
         text: Model.GLYPHS.repeat + " " + (row.task.repeat ? strings.t("repeat." + row.task.repeat) : "")
         color: root.dim

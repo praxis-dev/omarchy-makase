@@ -15,26 +15,38 @@
 #include <QTextStream>
 #include <QUrl>
 
+#include <QDir>
+#include <QFileInfo>
+
+#include "agents.h"
 #include "backend.h"
+#include "projects.h"
 #include "store.h"
 #include "theme.h"
 #include "translator.h"
 
 namespace {
-const char *Version = "0.1.0";
+const char *Version = "0.2.0";
 
 const char *Usage =
     "makase                     open the window\n"
     "makase list                print the list\n"
-    "makase add <title> [--due <date>] [--repeat <period>]\n"
-    "makase edit <id> [--title <title>] [--due <date>] [--repeat <period>]\n"
+    "makase add <title> [--due <date>] [--repeat <period>] [--folder <folder>] [--agent <agent>]\n"
+    "makase edit <id> [--title <title>] [--due <date>] [--repeat <period>] [--folder <folder>] [--agent <agent>]\n"
     "makase done <id>           mark done (a repeating task moves to its next date)\n"
     "makase undone <id>         mark not done\n"
     "makase delete <id>         delete\n"
     "makase restore             put the last deleted task back\n"
+    "makase start <id>          open the task's agent in the task's folder, with the title as prompt\n"
+    "makase projects            print the folders a task can be given, with their remotes\n"
+    "makase parents [add|remove <folder>]   folders whose subfolders are projects\n"
+    "makase folders [add|remove <folder>]   projects added one by one\n"
+    "makase remote <folder>     make a private GitHub repository for a folder with no remote (needs gh)\n"
+    "makase agents              print the agents installed here\n"
     "\n"
     "<date> is YYYY-MM-DD, today, tomorrow or none.\n"
     "<period> is daily, weekly, monthly, yearly or none.\n"
+    "<folder> is a path, or none. <agent> is an id from makase agents, or none.\n"
     "Every command takes --json. Errors go to stderr with exit code 1.\n";
 
 int fail(const QString &message) {
@@ -55,14 +67,20 @@ bool parseDate(const QString &text, QDate *date) {
     return true;
 }
 
+// The full path of a folder given on the command line; "" when it is not one.
+QString folderPath(const QString &text) {
+    const QFileInfo info(QDir::current(), text);
+    return info.isDir() ? QDir::cleanPath(info.absoluteFilePath()) : QString();
+}
+
 int command(QStringList args) {
     const bool json = args.removeAll("--json") > 0;
     const QString name = args.takeFirst();
 
     // Options with a value, taken out of the arguments; what is left is the
     // title or the id.
-    QString title, dueText, repeat;
-    bool hasTitle = false, hasDue = false, hasRepeat = false;
+    QString title, dueText, repeat, folder, agent;
+    bool hasTitle = false, hasDue = false, hasRepeat = false, hasFolder = false, hasAgent = false;
     QStringList rest;
     for (int i = 0; i < args.size(); ++i) {
         const QString &arg = args[i];
@@ -71,12 +89,14 @@ int command(QStringList args) {
             rest.append(args.mid(i + 1));
             break;
         }
-        if (arg == "--title" || arg == "--due" || arg == "--repeat") {
+        if (arg == "--title" || arg == "--due" || arg == "--repeat" || arg == "--folder" || arg == "--agent") {
             if (i + 1 >= args.size())
                 return fail(QString("%1 needs a value").arg(arg));
             const QString value = args[++i];
             if (arg == "--title") { title = value; hasTitle = true; }
             else if (arg == "--due") { dueText = value; hasDue = true; }
+            else if (arg == "--folder") { folder = value == "none" ? QString() : value; hasFolder = true; }
+            else if (arg == "--agent") { agent = value == "none" ? QString() : value; hasAgent = true; }
             else { repeat = value == "none" ? QString() : value; hasRepeat = true; }
         } else if (arg.startsWith("--")) {
             return fail(QString("Unknown option %1").arg(arg));
@@ -87,6 +107,20 @@ int command(QStringList args) {
     QDate due;
     if (hasDue && !parseDate(dueText, &due))
         return fail(QString("%1 is not a date: use YYYY-MM-DD, today, tomorrow or none").arg(dueText));
+
+    if (hasFolder && !folder.isEmpty()) {
+        const QString path = folderPath(folder);
+        if (path.isEmpty())
+            return fail(QString("%1 is not a folder").arg(folder));
+        folder = path;
+    }
+    if (hasAgent && !agent.isEmpty()) {
+        bool found = false;
+        for (const Agent &entry : Agents::known())
+            found = found || entry.id == agent;
+        if (!found)
+            return fail(QString("%1 is not an agent Omarchy knows; makase agents lists those installed").arg(agent));
+    }
 
     Store store;
     QString error, id = rest.value(0);
@@ -115,7 +149,9 @@ int command(QStringList args) {
                 out << task.id << "  " << (task.done ? "[x]" : "[ ]") << "  "
                     << (task.due.isValid() ? task.due.toString("yyyy-MM-dd") : QString("----------")) << "  "
                     << task.title << (task.repeat.isEmpty() ? QString() : "  (" + task.repeat + ")")
-                    << (bucket == "overdue" ? "  overdue" : "") << "\n";
+                    << (bucket == "overdue" ? "  overdue" : "")
+                    << (task.folder.isEmpty() ? QString() : "  " + task.folder)
+                    << (task.agent.isEmpty() ? QString() : "  @" + task.agent) << "\n";
             }
         }
         if (json)
@@ -125,12 +161,80 @@ int command(QStringList args) {
     if (name == "add") {
         if (rest.isEmpty())
             return fail("add needs a title");
-        return answer(store.add(rest.join(' '), due, repeat, &id, &error));
+        return answer(store.add(rest.join(' '), due, repeat, &id, &error, folder, agent));
     }
     if (name == "restore")
         return answer(store.restore(&id, &error));
 
-    if (name != "edit" && name != "done" && name != "undone" && name != "delete")
+    if (name == "agents") {
+        const QString chosen = Agents::defaultId();
+        QJsonArray array;
+        for (const Agent &entry : Agents::installed()) {
+            if (json)
+                array.append(QJsonObject{{"id", entry.id}, {"name", entry.name}, {"default", entry.id == chosen}});
+            else
+                out << entry.id << "  " << entry.name << (entry.id == chosen ? "  (Omarchy's default)" : "") << "\n";
+        }
+        if (json)
+            out << QJsonDocument(QJsonObject{{"agents", array}}).toJson(QJsonDocument::Compact) << "\n";
+        return 0;
+    }
+    if (name == "projects" || name == "parents" || name == "folders") {
+        if (name != "projects" && !rest.isEmpty()) {
+            if (rest.size() != 2 || (rest[0] != "add" && rest[0] != "remove"))
+                return fail(QString("Use: makase %1 add <folder>, or makase %1 remove <folder>").arg(name));
+            const bool adding = rest[0] == "add";
+            // A folder that is gone can still be taken off the list.
+            QString path = folderPath(rest[1]);
+            if (path.isEmpty() && !adding)
+                path = QDir::cleanPath(QFileInfo(QDir::current(), rest[1]).absoluteFilePath());
+            if (path.isEmpty())
+                return fail(QString("%1 is not a folder").arg(rest[1]));
+            id = path;
+            return answer(name == "parents" ? store.setParent(path, adding, &error)
+                                            : store.setFolder(path, adding, &error));
+        }
+        Store::Data data;
+        if (!store.read(&data, &error))
+            return fail(error);
+        if (name != "projects") {
+            const QStringList list = name == "parents" ? data.parents : data.folders;
+            if (json)
+                out << QJsonDocument(QJsonObject{{name, QJsonArray::fromStringList(list)}}).toJson(QJsonDocument::Compact) << "\n";
+            else
+                for (const QString &entry : list)
+                    out << entry << "\n";
+            return 0;
+        }
+        QJsonArray array;
+        for (const Project &project : Projects::list(data.parents, data.folders)) {
+            if (json)
+                array.append(QJsonObject{{"path", project.path}, {"name", project.name}, {"parent", project.parent},
+                                         {"git", project.git}, {"remote", project.remote}});
+            else
+                out << project.path << "  " << (project.remote.isEmpty() ? QString("no remote") : project.remote) << "\n";
+        }
+        if (json)
+            out << QJsonDocument(QJsonObject{{"projects", array}}).toJson(QJsonDocument::Compact) << "\n";
+        return 0;
+    }
+    if (name == "remote") {
+        if (rest.size() != 1)
+            return fail("remote needs one folder");
+        const QString path = folderPath(rest[0]);
+        if (path.isEmpty())
+            return fail(QString("%1 is not a folder").arg(rest[0]));
+        QString remote;
+        if (!Projects::createRemote(path, &remote, &error))
+            return fail(error);
+        if (json)
+            out << QJsonDocument(QJsonObject{{"ok", true}, {"remote", remote}}).toJson(QJsonDocument::Compact) << "\n";
+        else
+            out << remote << "\n";
+        return 0;
+    }
+
+    if (name != "edit" && name != "done" && name != "undone" && name != "delete" && name != "start")
         return fail(QString("Unknown command %1; see makase --help").arg(name));
     if (rest.size() != 1)
         return fail(QString("%1 needs one task id; makase list shows them").arg(name));
@@ -143,10 +247,22 @@ int command(QStringList args) {
     Store::Data data;
     if (!store.read(&data, &error))
         return fail(error);
-    for (const Task &task : data.tasks)
-        if (task.id == id)
-            return answer(store.edit(id, hasTitle ? title : task.title, hasDue ? due : task.due,
-                                     hasRepeat ? repeat : task.repeat, &error));
+    for (const Task &task : data.tasks) {
+        if (task.id != id)
+            continue;
+        if (name == "start") {
+            if (task.agent.isEmpty())
+                return fail(QString("The task %1 has no agent; give it one with makase edit %1 --agent <agent>").arg(id));
+            return answer(Agents::start(task.agent, task.folder, task.title, &error));
+        }
+        if ((hasTitle || hasDue || hasRepeat || !(hasFolder || hasAgent))
+            && !store.edit(id, hasTitle ? title : task.title, hasDue ? due : task.due,
+                           hasRepeat ? repeat : task.repeat, &error))
+            return fail(error);
+        if (hasFolder || hasAgent)
+            return answer(store.assign(id, hasFolder ? folder : task.folder, hasAgent ? agent : task.agent, &error));
+        return answer(true);
+    }
     return fail(QString("No task with the id %1").arg(id));
 }
 

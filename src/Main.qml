@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "Model.js" as Model
 
@@ -29,7 +30,13 @@ ApplicationWindow {
     property string editingId: ""
     property string formDue: ""
     property string formRepeat: ""
+    property string formFolder: ""
+    property string formAgent: ""
     property bool justDeleted: false
+    property bool settingsVisible: false
+    // The list to pick from that is open: "folder", "agent" or "" for none.
+    property string picker: ""
+    property int pickerIndex: 0
 
     readonly property string today: backend.today
     readonly property string tomorrow: Model.addDays(today, 1)
@@ -44,6 +51,106 @@ ApplicationWindow {
         return null
     }
     readonly property bool typing: input.activeFocus
+    // The keys of the list are off while something else has them.
+    readonly property bool busy: typing || picker !== "" || settingsVisible
+
+    function projectAt(path) {
+        for (const project of backend.projects)
+            if (project.path === path)
+                return project
+        return null
+    }
+
+    function folderName(path) {
+        return path === "" ? "" : path.slice(path.lastIndexOf("/") + 1)
+    }
+
+    readonly property var formProject: projectAt(formFolder)
+
+    // What the open list offers, narrowed to what was typed.
+    readonly property var pickerEntries: {
+        translator.language
+        const list = []
+        if (picker === "folder") {
+            list.push({ value: "", label: qsTr("No folder"), detail: "" })
+            for (const project of backend.projects)
+                list.push({ value: project.path, label: project.name, detail: project.remote || qsTr("No remote") })
+        } else if (picker === "agent") {
+            list.push({ value: "", label: qsTr("No agent"), detail: "" })
+            for (const agent of backend.agents)
+                list.push({ value: agent.id, label: agent.name, detail: agent.id })
+        }
+        const needle = pickerField.text.trim().toLowerCase()
+        const found = needle === "" ? list : list.filter(entry => entry.value !== "" && entry.label.toLowerCase().indexOf(needle) >= 0)
+        if (picker === "folder")
+            found.push({ value: "+", label: qsTr("+ Folder…"), detail: "" })
+        return found
+    }
+
+    function openPicker(which) {
+        calendarOpen = false
+        backend.rescan()
+        pickerField.text = ""
+        picker = which
+        const now = which === "folder" ? formFolder : formAgent
+        pickerIndex = Math.max(0, pickerEntries.findIndex(entry => entry.value === now))
+        pickerField.forceActiveFocus()
+    }
+
+    function closePicker() {
+        picker = ""
+        input.forceActiveFocus()
+    }
+
+    function pick(entry) {
+        if (!entry)
+            return
+        if (entry.value === "+") {
+            picker = ""
+            askFolder("task")
+            return
+        }
+        if (picker === "folder")
+            formFolder = entry.value
+        else
+            formAgent = entry.value
+        closePicker()
+    }
+
+    function askFolder(purpose) {
+        folderDialog.purpose = purpose
+        folderDialog.open()
+    }
+
+    function start(task) {
+        if (task && task.agent !== "")
+            backend.start(task.id)
+    }
+
+    function closeOverlays() {
+        if (picker !== "")
+            closePicker()
+        else if (settingsVisible)
+            settingsVisible = false
+        else
+            helpVisible = false
+    }
+
+    FolderDialog {
+        id: folderDialog
+        // Where the picked folder goes: "task", "parent" or "project".
+        property string purpose: ""
+        onAccepted: {
+            const folder = String(selectedFolder)
+            if (purpose === "parent") {
+                backend.addParent(folder)
+            } else {
+                const path = backend.addFolder(folder)
+                if (purpose === "task" && path !== "")
+                    win.formFolder = path
+            }
+        }
+    }
 
     onIdsChanged: if (selectedId !== "" && ids.indexOf(selectedId) < 0) selectedId = ""
 
@@ -100,6 +207,8 @@ ApplicationWindow {
         input.text = ""
         formDue = ""
         formRepeat = ""
+        formFolder = ""
+        formAgent = ""
         calendarOpen = false
     }
 
@@ -110,12 +219,14 @@ ApplicationWindow {
         justDeleted = false
         if (editingId !== "") {
             backend.edit(editingId, title, formDue, formRepeat)
+            backend.assign(editingId, formFolder, formAgent)
             selectedId = editingId
             clearForm()
             keys.forceActiveFocus()
         } else {
-            // The field keeps the focus and the date, to add several in a row.
-            const id = backend.add(title, formDue, formRepeat)
+            // The field keeps the focus, the date, the folder and the agent,
+            // to add several in a row.
+            const id = backend.add(title, formDue, formRepeat, formFolder, formAgent)
             if (id !== "")
                 selectedId = id
             input.text = ""
@@ -129,6 +240,8 @@ ApplicationWindow {
         input.text = task.title
         formDue = task.due
         formRepeat = task.repeat
+        formFolder = task.folder
+        formAgent = task.agent
         calendarOpen = false
         input.forceActiveFocus()
         input.selectAll()
@@ -201,16 +314,22 @@ ApplicationWindow {
         justDeleted = false
     }
 
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: Qt.quit() }
-    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: { win.clearForm(); input.forceActiveFocus() } }
-    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.toggleDone(win.current) }
-    Shortcut { sequences: ["E", "Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.startEdit(win.current) }
-    Shortcut { sequences: ["D", "Delete"]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.remove(win.current) }
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.restore() }
-    Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.move(1) }
-    Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: !win.typing; onActivated: win.move(-1) }
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; enabled: win.helpVisible || win.settingsVisible || win.picker !== ""; onActivated: win.closeOverlays() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: Qt.quit() }
+    Shortcut { sequence: "N"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: { win.clearForm(); input.forceActiveFocus() } }
+    Shortcut { sequence: "Space"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.toggleDone(win.current) }
+    Shortcut { sequences: ["E", "Return", "Enter"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.startEdit(win.current) }
+    Shortcut { sequences: ["D", "Delete"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.remove(win.current) }
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.restore() }
+    Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.move(1) }
+    Shortcut { sequence: "S"; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.start(win.current) }
+    Shortcut { sequence: ","; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: { backend.rescan(); win.settingsVisible = true } }
+    // The size of everything in the window; it is kept for the next time.
+    Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; context: Qt.ApplicationShortcut; onActivated: backend.zoomBy(1) }
+    Shortcut { sequences: [StandardKey.ZoomOut]; context: Qt.ApplicationShortcut; onActivated: backend.zoomBy(-1) }
+    Shortcut { sequence: "Ctrl+0"; context: Qt.ApplicationShortcut; onActivated: backend.resetZoom() }
+    Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.move(-1) }
 
     // A choice among a few: the picked one is boxed, the others are quiet.
     component Chip: Rectangle {
@@ -264,8 +383,11 @@ ApplicationWindow {
         color: theme.line
     }
 
+    // The rows of the form wrap when the window is narrow or the zoom large.
     component FormLabel: Label {
-        Layout.preferredWidth: 72
+        width: 72
+        height: 28
+        verticalAlignment: Text.AlignVCenter
         font.pixelSize: 13
         color: theme.dim
     }
@@ -274,7 +396,12 @@ ApplicationWindow {
     // application's layout direction.
     Item {
         id: keys
-        anchors.fill: parent
+        // Drawn at the window's size divided by the zoom and then scaled up
+        // by it, so everything grows together and still fills the window.
+        width: win.contentItem.width / backend.zoom
+        height: win.contentItem.height / backend.zoom
+        scale: backend.zoom
+        transformOrigin: Item.TopLeft
         focus: true
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
@@ -380,7 +507,7 @@ ApplicationWindow {
                 }
             }
 
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: 4
 
@@ -406,7 +533,7 @@ ApplicationWindow {
                 onPicked: function(key) { win.formDue = key; win.calendarOpen = false }
             }
 
-            RowLayout {
+            Flow {
                 Layout.fillWidth: true
                 spacing: 4
 
@@ -423,7 +550,62 @@ ApplicationWindow {
                 Item { Layout.fillWidth: true }
             }
 
+            Flow {
+                Layout.fillWidth: true
+                spacing: 4
+
+                FormLabel { text: qsTr("Folder") }
+                Chip {
+                    text: (win.formFolder !== "" ? win.folderName(win.formFolder) : qsTr("No folder")) + "  ›"
+                    selected: win.formFolder !== ""
+                    onClicked: win.openPicker("folder")
+                }
+                Label {
+                    visible: win.formProject !== null && win.formProject.remote !== ""
+                    leftPadding: 8
+                    height: 28
+                    width: Math.min(implicitWidth, 320)
+                    verticalAlignment: Text.AlignVCenter
+                    text: win.formProject ? win.formProject.remote : ""
+                    textFormat: Text.PlainText
+                    font.pixelSize: 13
+                    color: theme.dim
+                    elide: Text.ElideMiddle
+                }
+                Chip {
+                    visible: win.formFolder !== "" && (win.formProject === null || win.formProject.remote === "")
+                    text: backend.creating === win.formFolder ? qsTr("Creating the remote…") : qsTr("Create remote")
+                    onClicked: backend.createRemote(win.formFolder)
+                }
+                Item { Layout.fillWidth: true }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: 4
+
+                FormLabel { text: qsTr("Agent") }
+                Chip {
+                    text: (win.formAgent !== "" ? backend.agentName(win.formAgent) : qsTr("No agent")) + "  ›"
+                    selected: win.formAgent !== ""
+                    onClicked: win.openPicker("agent")
+                }
+                Item { Layout.fillWidth: true }
+            }
+
             Hairline {}
+
+            Label {
+                visible: backend.notice !== ""
+                Layout.fillWidth: true
+                text: backend.notice
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
+                font.pixelSize: 13
+                color: theme.urgent
+            }
 
             Label {
                 visible: backend.problem !== ""
@@ -523,6 +705,7 @@ ApplicationWindow {
 
                                     Label {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 120
                                         text: row.task ? row.task.title : ""
                                         textFormat: Text.PlainText
                                         font.pixelSize: 15
@@ -530,6 +713,46 @@ ApplicationWindow {
                                         font.strikeout: row.task !== null && row.task.done
                                         color: row.task && row.task.done ? theme.dim : theme.foreground
                                         elide: Text.ElideRight
+                                    }
+
+                                    // Left of the folder, so the dates of all
+                                    // rows stay in one column.
+                                    Rectangle {
+                                        visible: row.task !== null && row.task.agent !== "" && !row.task.done
+                                        width: 28
+                                        height: 28
+                                        radius: Math.min(4, theme.radius)
+                                        color: startHover.hovered ? theme.line : "transparent"
+                                        opacity: row.isSelected || rowHover.hovered ? 1 : 0
+
+                                        Label {
+                                            anchors.centerIn: parent
+                                            text: "▸"
+                                            font.pixelSize: 18
+                                            color: startHover.hovered ? theme.foreground : theme.dim
+                                        }
+                                        HoverHandler { id: startHover; cursorShape: Qt.PointingHandCursor }
+                                        TapHandler { onTapped: win.start(row.task) }
+                                    }
+
+                                    // The folder and the agent give way to
+                                    // the title when the row is narrow.
+                                    Label {
+                                        visible: text !== "" && row.width >= 500
+                                        Layout.maximumWidth: 150
+                                        text: row.task ? row.task.folderName : ""
+                                        textFormat: Text.PlainText
+                                        font.pixelSize: 13
+                                        color: theme.dim
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Label {
+                                        visible: text !== "" && row.width >= 500
+                                        text: row.task ? row.task.agentName : ""
+                                        textFormat: Text.PlainText
+                                        font.pixelSize: 13
+                                        color: theme.dim
                                     }
 
                                     Label {
@@ -583,9 +806,269 @@ ApplicationWindow {
                     elide: Text.ElideRight
                 }
                 Label {
+                    text: qsTr("Settings")
+                    font.pixelSize: 13
+                    color: settingsHover.hovered ? theme.foreground : theme.dim
+                    HoverHandler { id: settingsHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: { backend.rescan(); win.settingsVisible = true } }
+                }
+                Label { text: "·"; font.pixelSize: 13; color: theme.dim }
+                Label {
                     text: qsTr("? for the keys")
                     font.pixelSize: 13
                     color: theme.dim
+                }
+            }
+        }
+
+        // The list a folder or an agent is picked from: type to narrow it,
+        // arrows and Enter to pick.
+        Rectangle {
+            visible: win.picker !== ""
+            anchors.fill: parent
+            color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.92)
+
+            TapHandler { onTapped: win.closePicker() }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 520)
+                height: Math.min(parent.height - 48, 96 + pickerList.contentHeight)
+                radius: theme.radius
+                color: theme.background
+                border.width: 1
+                border.color: theme.dim
+
+                // A click inside does not close the list.
+                TapHandler {}
+
+                Rectangle {
+                    id: pickerBox
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 20
+                    height: 36
+                    radius: theme.radius
+                    color: theme.surface
+                    border.width: 1
+                    border.color: theme.dim
+
+                    TextInput {
+                        id: pickerField
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: theme.foreground
+                        font.pixelSize: 14
+                        clip: true
+                        selectionColor: theme.accent
+                        selectedTextColor: theme.accentForeground
+                        onTextEdited: win.pickerIndex = 0
+                        onAccepted: win.pick(win.pickerEntries[win.pickerIndex])
+                        Keys.onDownPressed: win.pickerIndex = Math.min(win.pickerEntries.length - 1, win.pickerIndex + 1)
+                        Keys.onUpPressed: win.pickerIndex = Math.max(0, win.pickerIndex - 1)
+                        Keys.onEscapePressed: win.closePicker()
+                    }
+
+                    Label {
+                        anchors.fill: pickerField
+                        verticalAlignment: Text.AlignVCenter
+                        visible: pickerField.text === ""
+                        text: win.picker === "agent" ? qsTr("Agent") : qsTr("Folder")
+                        font.pixelSize: 14
+                        color: theme.dim
+                    }
+                }
+
+                ListView {
+                    id: pickerList
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: pickerBox.bottom
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 20
+                    anchors.topMargin: 10
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: win.pickerEntries
+                    currentIndex: win.pickerIndex
+                    highlightFollowsCurrentItem: true
+                    highlightMoveDuration: 0
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    delegate: Rectangle {
+                        id: pickerRow
+                        required property var modelData
+                        required property int index
+                        width: ListView.view.width
+                        height: 34
+                        radius: Math.min(4, theme.radius)
+                        color: index === win.pickerIndex || pickerHover.hovered ? theme.surface : "transparent"
+                        border.width: index === win.pickerIndex ? 1 : 0
+                        border.color: theme.dim
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
+                            Label {
+                                text: pickerRow.modelData.label
+                                textFormat: Text.PlainText
+                                font.pixelSize: 14
+                                font.bold: pickerRow.modelData.value !== "" && pickerRow.modelData.value !== "+"
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: pickerRow.width * 0.5
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignRight
+                                text: pickerRow.modelData.detail
+                                textFormat: Text.PlainText
+                                font.pixelSize: 13
+                                color: theme.dim
+                                elide: Text.ElideMiddle
+                            }
+                        }
+                        HoverHandler { id: pickerHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: win.pick(pickerRow.modelData) }
+                    }
+                }
+            }
+        }
+
+        // Settings: the parent folders, and every project with its remote.
+        Rectangle {
+            visible: win.settingsVisible
+            anchors.fill: parent
+            color: Qt.rgba(theme.background.r, theme.background.g, theme.background.b, 0.92)
+
+            TapHandler { onTapped: win.settingsVisible = false }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 620)
+                height: parent.height - 48
+                radius: theme.radius
+                color: theme.background
+                border.width: 1
+                border.color: theme.dim
+
+                TapHandler {}
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 20
+                    spacing: 10
+
+                    Label { text: qsTr("Settings"); font.pixelSize: 15; font.bold: true }
+
+                    Label { text: qsTr("Parent folders"); font.pixelSize: 14; Layout.topMargin: 6 }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Every folder directly inside a parent folder is offered as a project.")
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 13
+                        color: theme.dim
+                    }
+
+                    Repeater {
+                        model: backend.parents
+                        RowLayout {
+                            id: parentRow
+                            required property string modelData
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label {
+                                Layout.fillWidth: true
+                                text: backend.shortPath(parentRow.modelData)
+                                textFormat: Text.PlainText
+                                font.pixelSize: 14
+                                elide: Text.ElideMiddle
+                            }
+                            Chip { text: qsTr("Remove"); onClicked: backend.removeParent(parentRow.modelData) }
+                        }
+                    }
+                    Chip { text: qsTr("+ Parent folder…"); selected: true; onClicked: win.askFolder("parent") }
+
+                    Hairline { Layout.topMargin: 6 }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: qsTr("Projects"); font.pixelSize: 14; Layout.fillWidth: true }
+                        Chip { text: qsTr("+ Folder…"); selected: true; onClicked: win.askFolder("project") }
+                    }
+
+                    Label {
+                        visible: backend.notice !== ""
+                        Layout.fillWidth: true
+                        text: backend.notice
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                        font.pixelSize: 13
+                        color: theme.urgent
+                    }
+
+                    Label {
+                        visible: backend.projects.length === 0
+                        Layout.fillWidth: true
+                        text: qsTr("No projects yet. Add a parent folder, or one folder by itself.")
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 13
+                        color: theme.dim
+                    }
+
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        model: backend.projects
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                        delegate: RowLayout {
+                            id: projectRow
+                            required property var modelData
+                            width: ListView.view.width - 14
+                            height: 36
+                            spacing: 8
+
+                            Label {
+                                text: projectRow.modelData.name
+                                textFormat: Text.PlainText
+                                font.pixelSize: 14
+                                font.bold: true
+                                elide: Text.ElideRight
+                                Layout.maximumWidth: projectRow.width * 0.45
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                horizontalAlignment: Text.AlignRight
+                                text: projectRow.modelData.remote
+                                textFormat: Text.PlainText
+                                font.pixelSize: 13
+                                color: theme.dim
+                                elide: Text.ElideMiddle
+                            }
+                            Chip {
+                                visible: projectRow.modelData.remote === ""
+                                text: backend.creating === projectRow.modelData.path ? qsTr("Creating the remote…") : qsTr("Create remote")
+                                selected: true
+                                onClicked: backend.createRemote(projectRow.modelData.path)
+                            }
+                            // Only a folder added by itself can be taken off;
+                            // the others come with their parent folder.
+                            Chip {
+                                visible: projectRow.modelData.parent === ""
+                                text: qsTr("Remove")
+                                onClicked: backend.removeFolder(projectRow.modelData.path)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -625,6 +1108,9 @@ ApplicationWindow {
                             ["Space", qsTr("Mark done or not done")],
                             ["E", qsTr("Change the task")],
                             ["D", qsTr("Delete the task")],
+                            ["S", qsTr("Start the task's agent")],
+                            [",", qsTr("Settings")],
+                            ["Ctrl + / −", qsTr("Larger or smaller; Ctrl + 0 for the usual size")],
                             ["Ctrl + Z", qsTr("Put the last deleted task back")],
                             ["Esc", qsTr("Leave the text field")],
                             ["?", qsTr("Show or hide this list")],

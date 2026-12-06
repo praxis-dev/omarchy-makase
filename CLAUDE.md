@@ -8,6 +8,10 @@ pictures: the pictures use made-up tasks.
 - `src/store.*`: the task file and every change to it. The only code that
   writes the file.
 - `src/backend.*`: the list for the window; follows the file.
+- `src/projects.*`: the folders a task can be given and the remote of each;
+  `createRemote` is the only code that changes a folder, and the only code
+  that reaches GitHub (through `gh`).
+- `src/agents.*`: the agents Omarchy can launch, and starting one.
 - `src/main.cpp`: the commands, and the window when there is no command.
 - `src/Main.qml`, `src/DueCalendar.qml`: the window.
 - `panel/Model.js`: grouping by date and the calendar, as plain functions.
@@ -35,6 +39,13 @@ pictures: the pictures use made-up tasks.
   one sets `textFormat: Text.PlainText`, and a title reaches a command only
   as an argument, after `--`.
 - Marking a repeating task done moves its date; it is never closed.
+- Settings (parent folders, single folders, zoom) are in the task file under
+  `settings`, written by `Store` like everything else.
+- A remote is shown through `Projects::shortRemote`, which drops a login or
+  token written into the address. Never show or log the raw address.
+- A remote is made, and an agent started, only when the user asks for that
+  one (a click, a key, a command). Tests replace `gh` with a script; never
+  run the real one in a check.
 - Every visible string is translated: `src/i18n/` for the window (the
   English text is the key), `panel/i18n/` for the panel (named keys).
 - Do not name a panel property after an `Item` one (`left`, `top`, `state`).

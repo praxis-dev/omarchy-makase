@@ -1,10 +1,12 @@
 pkgname=makase
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='A to-do list for Omarchy: a window for planning and a panel for the bar'
 arch=('x86_64' 'aarch64')
 license=('MIT')
 depends=('qt6-base' 'qt6-declarative' 'qt6-wayland')
+optdepends=('git: shows the remote of a task\'s folder'
+            'github-cli: makes a remote for a folder that has none')
 makedepends=('gcc' 'make')
 options=('!debug')
 source=()

@@ -5,11 +5,14 @@
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "agents.h"
 #include "backend.h"
+#include "projects.h"
 #include "store.h"
 #include "theme.h"
 #include "translator.h"
@@ -177,6 +180,175 @@ private slots:
         QCOMPARE(object.value("tasks").toArray()[0].toObject().value("note").toString(), QString("keep me"));
     }
 
+    void aTaskKeepsItsFolderAndAgent()
+    {
+        QTemporaryDir dir;
+        Store store(dir.filePath("tasks.json"));
+        QString id, error;
+        QVERIFY2(store.add("Fix the build", {}, "", &id, &error, "/srv/projects/site/", "claude"), qPrintable(error));
+        QVERIFY(!store.add("Bad folder", {}, "", nullptr, &error, "site", ""));
+        QVERIFY(!store.add("Bad agent", {}, "", nullptr, &error, "", "rm -rf"));
+
+        Store::Data data;
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.tasks.size(), 1);
+        QCOMPARE(data.tasks[0].folder, QString("/srv/projects/site"));
+        QCOMPARE(data.tasks[0].agent, QString("claude"));
+
+        // A change to the title leaves them alone.
+        QVERIFY(store.edit(id, "Fix the build today", {}, "", &error));
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.tasks[0].folder, QString("/srv/projects/site"));
+
+        QVERIFY(store.assign(id, "", "codex", &error));
+        QVERIFY(store.read(&data, &error));
+        QVERIFY(data.tasks[0].folder.isEmpty());
+        QCOMPARE(data.tasks[0].agent, QString("codex"));
+        QVERIFY(!QJsonDocument::fromJson(read(store.path())).object().value("tasks").toArray()[0].toObject().contains("folder"));
+        QVERIFY(!store.assign("nope", "", "", &error));
+    }
+
+    void settingsAreKeptInTheFile()
+    {
+        QTemporaryDir dir;
+        write(dir.filePath("tasks.json"), R"({"tasks": [], "settings": {"later": true}})");
+        Store store(dir.filePath("tasks.json"));
+        QString error;
+        QVERIFY(store.setParent("/srv/projects", true, &error));
+        QVERIFY(store.setParent("/srv/projects/", true, &error));
+        QVERIFY(store.setParent("/srv/clients", true, &error));
+        QVERIFY(store.setFolder("/opt/tool", true, &error));
+        QVERIFY(!store.setFolder("tool", true, &error));
+        QVERIFY(store.setZoom(1.26, &error));
+
+        Store::Data data;
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.parents, QStringList({"/srv/projects", "/srv/clients"}));
+        QCOMPARE(data.folders, QStringList({"/opt/tool"}));
+        QCOMPARE(data.zoom, 1.3);
+        QVERIFY(QJsonDocument::fromJson(read(store.path())).object().value("settings").toObject().value("later").toBool());
+
+        QVERIFY(store.setParent("/srv/projects", false, &error));
+        QVERIFY(store.setZoom(9, &error));
+        QVERIFY(store.read(&data, &error));
+        QCOMPARE(data.parents, QStringList({"/srv/clients"}));
+        QCOMPARE(data.zoom, Store::MaxZoom);
+        // A file from before the settings reads as the usual size.
+        QCOMPARE(Store::cleanZoom(0), 1.0);
+    }
+
+    void remotesAreShownWithoutALogin()
+    {
+        QCOMPARE(Projects::shortRemote("https://github.com/acme/site.git"), QString("github.com/acme/site"));
+        QCOMPARE(Projects::shortRemote("git@github.com:acme/site.git"), QString("github.com/acme/site"));
+        QCOMPARE(Projects::shortRemote("https://someone:secret-token@github.com/acme/site"), QString("github.com/acme/site"));
+        QCOMPARE(Projects::shortRemote("ssh://git@example.org:2222/acme/site.git"), QString("example.org:2222/acme/site"));
+        QCOMPARE(Projects::shortRemote("/srv/git/site.git"), QString("/srv/git/site.git"));
+        QCOMPARE(Projects::shortRemote(""), QString());
+    }
+
+    void projectsAreTheFoldersInsideAParent()
+    {
+        QTemporaryDir dir;
+        QDir root(dir.path());
+        QVERIFY(root.mkpath("work/site/.git"));
+        QVERIFY(root.mkpath("work/notes"));
+        QVERIFY(root.mkpath("work/.hidden"));
+        QVERIFY(root.mkpath("alone/.git"));
+        write(dir.filePath("work/site/.git/config"),
+              "[core]\n\tbare = false\n[remote \"backup\"]\n\turl = /srv/backup/site.git\n"
+              "[remote \"origin\"]\n\turl = git@github.com:acme/site.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n");
+        write(dir.filePath("work/readme.txt"), "not a folder");
+
+        const QList<Project> projects = Projects::list({dir.filePath("work"), dir.filePath("gone")},
+                                                       {dir.filePath("alone"), dir.filePath("work/site")});
+        QCOMPARE(projects.size(), 3);
+        QCOMPARE(projects[0].name, QString("notes"));
+        QVERIFY(!projects[0].git);
+        QVERIFY(projects[0].remote.isEmpty());
+        QCOMPARE(projects[1].name, QString("site"));
+        QCOMPARE(projects[1].parent, dir.filePath("work"));
+        QVERIFY(projects[1].git);
+        QCOMPARE(projects[1].remote, QString("github.com/acme/site"));
+        QCOMPARE(projects[2].name, QString("alone"));
+        QVERIFY(projects[2].parent.isEmpty());
+        QVERIFY(projects[2].git);
+        QVERIFY(projects[2].remote.isEmpty());
+    }
+
+    // gh is replaced by a script that writes down what it was asked and
+    // sets the remote, so nothing leaves this machine.
+    void aRemoteIsMadeWithGh()
+    {
+        if (QStandardPaths::findExecutable("git").isEmpty())
+            QSKIP("git is not installed");
+        QTemporaryDir dir;
+        QDir root(dir.path());
+        QVERIFY(root.mkpath("bin"));
+        QVERIFY(root.mkpath("work/site"));
+        write(dir.filePath("bin/gh"),
+              "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$(dirname \"$0\")/asked\"\n"
+              "git -C \"$6\" remote add origin \"https://github.com/acme/$3.git\"\n");
+        QFile::setPermissions(dir.filePath("bin/gh"), QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        const QByteArray path = qgetenv("PATH");
+        qputenv("PATH", dir.filePath("bin").toLocal8Bit() + ":" + path);
+        // Outside any repository, whatever folder the tests run in.
+        qputenv("GIT_CEILING_DIRECTORIES", dir.path().toLocal8Bit());
+
+        QString remote, error;
+        const bool made = Projects::createRemote(dir.filePath("work/site"), &remote, &error);
+        const bool again = Projects::createRemote(dir.filePath("work/site"), &remote, &error);
+        qputenv("PATH", path);
+        qunsetenv("GIT_CEILING_DIRECTORIES");
+
+        QVERIFY2(made, qPrintable(error));
+        QCOMPARE(remote, QString("github.com/acme/site"));
+        QVERIFY(QFileInfo(dir.filePath("work/site/.git")).isDir());
+        // Private, named after the folder, and nothing to push yet.
+        QCOMPARE(QString::fromUtf8(read(dir.filePath("bin/asked"))).split('\n', Qt::SkipEmptyParts),
+                 QStringList({"repo", "create", "site", "--private", "--source", dir.filePath("work/site"), "--remote", "origin"}));
+        QVERIFY(!again);
+        QVERIFY(error.contains("already has a remote"));
+    }
+
+    void agentsHaveNames()
+    {
+        QCOMPARE(Agents::name("claude"), QString("Claude Code"));
+        QCOMPARE(Agents::name("unheard-of"), QString("unheard-of"));
+        QString error;
+        QVERIFY(!Agents::start("", "", "Call", &error));
+        QVERIFY(!Agents::start("claude", "/no/such/folder", "Call", &error));
+    }
+
+    void backendOffersProjectsAndKeepsTheZoom()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath("work/site"));
+        Backend backend(dir.filePath("tasks.json"));
+        backend.addParent("file://" + dir.filePath("work"));
+        QCOMPARE(backend.parents(), QStringList({dir.filePath("work")}));
+        QCOMPARE(backend.projects().size(), 1);
+        QCOMPARE(backend.projects()[0].toMap().value("name").toString(), QString("site"));
+
+        const QString id = backend.add("Fix the build", "", "", dir.filePath("work/site"), "claude");
+        QCOMPARE(backend.tasks()[0].toMap().value("folderName").toString(), QString("site"));
+        QCOMPARE(backend.tasks()[0].toMap().value("agentName").toString(), QString("Claude Code"));
+        backend.assign(id, "", "");
+        QVERIFY(backend.tasks()[0].toMap().value("agent").toString().isEmpty());
+
+        QCOMPARE(backend.addFolder(dir.path() + "/"), dir.path());
+        QCOMPARE(backend.projects().size(), 2);
+        backend.removeFolder(dir.path());
+        backend.removeParent(dir.filePath("work"));
+        QVERIFY(backend.projects().isEmpty());
+
+        backend.zoomBy(2);
+        QCOMPARE(backend.zoom(), 1.2);
+        QCOMPARE(Backend(dir.filePath("tasks.json")).zoom(), 1.2);
+        backend.resetZoom();
+        QCOMPARE(backend.zoom(), 1.0);
+    }
+
     void sortedByDateThenDone()
     {
         auto task = [](const QString &id, const QDate &due, bool done, int minute) {
@@ -253,7 +425,9 @@ private slots:
         Theme theme(dir.path());
         Backend backend(dir.filePath("tasks.json"));
         backend.setToday(QDate(2026, 12, 4));
-        backend.add("Call", "2026-12-03", "weekly");
+        QVERIFY(QDir(dir.path()).mkpath("work/website"));
+        backend.add("Call", "2026-12-03", "weekly", dir.filePath("work/website"), "claude");
+        backend.addParent(dir.filePath("work"));
 
         QStringList warnings;
         QQmlApplicationEngine engine;
@@ -267,6 +441,32 @@ private slots:
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         QCoreApplication::processEvents();
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
+
+        // Each thing that opens over the list, and a larger size. With
+        // MAKASE_SHOTS set to a folder, a picture of each is saved there.
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        const QString shots = qEnvironmentVariable("MAKASE_SHOTS");
+        auto look = [&](const QString &name) {
+            QTest::qWait(50);
+            if (!shots.isEmpty())
+                window->grabWindow().save(shots + "/" + name + ".png");
+        };
+        look("list");
+        QMetaObject::invokeMethod(window, "startEdit", Q_ARG(QVariant, backend.tasks()[0]));
+        look("form");
+        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "folder"));
+        QCOMPARE(window->property("pickerEntries").toList().size(), 3);
+        look("folders");
+        QMetaObject::invokeMethod(window, "openPicker", Q_ARG(QVariant, "agent"));
+        look("agents");
+        QMetaObject::invokeMethod(window, "closePicker");
+        window->setProperty("settingsVisible", true);
+        look("settings");
+        window->setProperty("settingsVisible", false);
+        backend.zoomBy(4);
+        look("larger");
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join("\n")));
     }
 

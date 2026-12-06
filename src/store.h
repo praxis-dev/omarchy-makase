@@ -14,6 +14,8 @@ struct Task {
     QString title;
     QDate due;          // invalid: no due date
     QString repeat;     // "", "daily", "weekly", "monthly" or "yearly"
+    QString folder;     // the project the task is about, a full path; "" for none
+    QString agent;      // the Omarchy agent given the task, by id; "" for none
     bool done = false;
     QDateTime created;
     QDateTime completed;
@@ -32,6 +34,11 @@ public:
         QList<Task> tasks;
         // Deleted items, newest last, so a delete can be taken back.
         QList<Task> trash;
+        // Settings. Parents: folders whose subfolders are projects. Folders:
+        // projects added one by one. Zoom: the size of the window's contents.
+        QStringList parents;
+        QStringList folders;
+        double zoom = 1.0;
         QJsonObject raw;
     };
 
@@ -44,16 +51,28 @@ public:
     // is an error, and nothing is written over it.
     bool read(Data *data, QString *error) const;
 
-    bool add(const QString &title, const QDate &due, const QString &repeat, QString *id, QString *error);
+    bool add(const QString &title, const QDate &due, const QString &repeat, QString *id, QString *error,
+             const QString &folder = {}, const QString &agent = {});
     // Marking a repeating item done moves it to its next date instead.
     bool setDone(const QString &id, bool done, const QDate &today, QString *error);
     bool edit(const QString &id, const QString &title, const QDate &due, const QString &repeat, QString *error);
+    // The project and the agent of a task; an empty one takes it away.
+    bool assign(const QString &id, const QString &folder, const QString &agent, QString *error);
+    // Adds a folder to the parents or to the single projects, or takes it out.
+    bool setParent(const QString &folder, bool listed, QString *error);
+    bool setFolder(const QString &folder, bool listed, QString *error);
+    bool setZoom(double zoom, QString *error);
     bool remove(const QString &id, QString *error);
     // Puts the last deleted item back.
     bool restore(QString *id, QString *error);
 
     static bool validRepeat(const QString &repeat);
     static QString cleanTitle(const QString &title);
+    // A full path with no trailing slash, or "" when the text is not one.
+    static QString cleanFolder(const QString &folder);
+    // Agent ids are short lowercase names, such as claude or cursor-agent.
+    static bool validAgent(const QString &agent);
+    static double cleanZoom(double zoom);
     // The first date after today that the period lands on, counted from due.
     static QDate nextDue(const QDate &due, const QString &repeat, const QDate &today);
     // Open items by date (dated ones first, the oldest date on top), then
@@ -64,10 +83,13 @@ public:
 
     static constexpr int MaxTitle = 200;
     static constexpr int MaxTrash = 20;
+    static constexpr double MinZoom = 0.7;
+    static constexpr double MaxZoom = 2.0;
 
 private:
     bool change(const std::function<bool(Data &, QString *)> &apply, QString *error);
     bool write(const Data &data, QString *error) const;
+    bool setListed(QStringList Data::*list, const QString &folder, bool listed, QString *error);
 
     QString m_path;
 };
