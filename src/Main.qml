@@ -26,9 +26,10 @@ ApplicationWindow {
     // The task under the keyboard cursor, by id so it stays put when the
     // list changes under it.
     property string selectedId: ""
-    // The window is drawn for a task title of 15 pixels. With no zoom of
-    // the user's it is scaled so that title is the size of the text in
-    // Omarchy's bar and panels; Ctrl + plus and minus count from there.
+    // All text in the window is one size, 15 pixels as drawn; only the
+    // symbols on buttons differ. With no zoom of the user's the window is
+    // scaled so that text is the size of the text in Omarchy's bar and
+    // panels; Ctrl + plus and minus count from there.
     readonly property real zoom: backend.zoom * theme.fontSize / 15
 
     // The task whose page is open; empty when none is.
@@ -434,7 +435,7 @@ ApplicationWindow {
             id: chipLabel
             anchors.centerIn: parent
             text: chip.text
-            font.pixelSize: 13
+            font.pixelSize: 15
             font.bold: chip.selected
             color: chip.selected ? theme.foreground : theme.dim
         }
@@ -473,7 +474,7 @@ ApplicationWindow {
         width: 72
         height: 28
         verticalAlignment: Text.AlignVCenter
-        font.pixelSize: 13
+        font.pixelSize: 15
         color: theme.dim
     }
 
@@ -515,10 +516,10 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Label { text: "Makase"; font.pixelSize: 16; font.bold: true }
+                    Label { text: "Makase"; font.pixelSize: 15; font.bold: true }
                     Label {
                         text: win.metaText
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         font.capitalization: Font.AllUppercase
                         font.letterSpacing: 1.5
                         color: theme.dim
@@ -583,7 +584,7 @@ ApplicationWindow {
                         id: addLabel
                         anchors.centerIn: parent
                         text: qsTr("Add")
-                        font.pixelSize: 14
+                        font.pixelSize: 15
                         font.bold: true
                         color: addButton.ready ? theme.foreground : theme.dim
                     }
@@ -653,7 +654,7 @@ ApplicationWindow {
                     verticalAlignment: Text.AlignVCenter
                     text: win.formProject ? win.formProject.remote : ""
                     textFormat: Text.PlainText
-                    font.pixelSize: 13
+                    font.pixelSize: 15
                     color: theme.dim
                     elide: Text.ElideMiddle
                 }
@@ -688,7 +689,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
-                font.pixelSize: 13
+                font.pixelSize: 15
                 color: theme.urgent
             }
 
@@ -698,7 +699,7 @@ ApplicationWindow {
                 text: backend.problem
                 textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
-                font.pixelSize: 13
+                font.pixelSize: 15
                 color: theme.urgent
             }
 
@@ -707,7 +708,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: qsTr("Nothing here yet. Press N, type a task and press Enter.")
                 wrapMode: Text.WordWrap
-                font.pixelSize: 14
+                font.pixelSize: 15
                 color: theme.dim
             }
 
@@ -747,7 +748,7 @@ ApplicationWindow {
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 8
                                 text: win.heading(row.entry.heading || "")
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 color: row.entry.heading === "overdue" ? theme.urgent : theme.dim
                             }
 
@@ -759,7 +760,7 @@ ApplicationWindow {
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 8
                                 text: row.entry.count || ""
-                                font.pixelSize: 13
+                                font.pixelSize: 15
                                 color: theme.dim
                             }
 
@@ -831,7 +832,7 @@ ApplicationWindow {
                                         Layout.maximumWidth: 150
                                         text: !row.task ? "" : row.task.folderName !== "" ? row.task.folderName : offer ? qsTr("+ folder") : ""
                                         textFormat: Text.PlainText
-                                        font.pixelSize: 13
+                                        font.pixelSize: 15
                                         font.underline: folderHover.hovered
                                         color: folderHover.hovered ? theme.foreground : theme.dim
                                         elide: Text.ElideRight
@@ -844,7 +845,7 @@ ApplicationWindow {
                                         visible: text !== "" && row.width >= 500
                                         text: !row.task ? "" : row.task.agentName !== "" ? row.task.agentName : offer ? qsTr("+ agent") : ""
                                         textFormat: Text.PlainText
-                                        font.pixelSize: 13
+                                        font.pixelSize: 15
                                         font.underline: agentHover.hovered
                                         color: agentHover.hovered ? theme.foreground : theme.dim
                                         HoverHandler { id: agentHover; cursorShape: Qt.PointingHandCursor }
@@ -854,14 +855,14 @@ ApplicationWindow {
                                     Label {
                                         visible: row.task !== null && row.task.repeat !== ""
                                         text: row.task ? win.repeatLabel(row.task.repeat) : ""
-                                        font.pixelSize: 13
+                                        font.pixelSize: 15
                                         color: theme.dim
                                     }
 
                                     Label {
                                         visible: text !== ""
                                         text: row.task ? win.dueLabel(row.task.due) : ""
-                                        font.pixelSize: 14
+                                        font.pixelSize: 15
                                         color: row.task && row.task.bucket === "overdue" ? theme.urgent
                                              : row.task && row.task.done ? theme.dim : theme.foreground
                                     }
@@ -897,21 +898,21 @@ ApplicationWindow {
                 Label {
                     Layout.fillWidth: true
                     text: win.justDeleted && backend.canRestore ? qsTr("Deleted. Ctrl + Z puts it back.") : ""
-                    font.pixelSize: 13
+                    font.pixelSize: 15
                     color: theme.dim
                     elide: Text.ElideRight
                 }
                 Label {
                     text: qsTr("Settings")
-                    font.pixelSize: 13
+                    font.pixelSize: 15
                     color: settingsHover.hovered ? theme.foreground : theme.dim
                     HoverHandler { id: settingsHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: { backend.rescan(); win.settingsVisible = true } }
                 }
-                Label { text: "·"; font.pixelSize: 13; color: theme.dim }
+                Label { text: "·"; font.pixelSize: 15; color: theme.dim }
                 Label {
                     text: qsTr("? for the keys")
-                    font.pixelSize: 13
+                    font.pixelSize: 15
                     color: theme.dim
                 }
             }
@@ -1051,7 +1052,7 @@ ApplicationWindow {
                             verticalAlignment: Text.AlignVCenter
                             text: parent.project ? parent.project.remote : ""
                             textFormat: Text.PlainText
-                            font.pixelSize: 13
+                            font.pixelSize: 15
                             color: theme.dim
                             elide: Text.ElideMiddle
                         }
@@ -1090,14 +1091,14 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         maximumLineCount: 3
                         elide: Text.ElideRight
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: theme.urgent
                     }
 
                     Label {
                         Layout.topMargin: 4
                         text: qsTr("Instruction")
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: theme.dim
                     }
 
@@ -1129,7 +1130,7 @@ ApplicationWindow {
                                 textFormat: TextEdit.PlainText
                                 wrapMode: TextEdit.Wrap
                                 color: theme.foreground
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 selectByMouse: true
                                 selectionColor: theme.accent
                                 selectedTextColor: theme.accentForeground
@@ -1150,7 +1151,7 @@ ApplicationWindow {
                             visible: detailInstruction.text === "" && !detailInstruction.activeFocus
                             text: qsTr("What should be done, and how. The agent gets this after the title.")
                             wrapMode: Text.WordWrap
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             color: theme.dim
                         }
                     }
@@ -1158,7 +1159,7 @@ ApplicationWindow {
                     Label {
                         Layout.topMargin: 4
                         text: qsTr("Log")
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: theme.dim
                     }
 
@@ -1177,7 +1178,7 @@ ApplicationWindow {
                             anchors.rightMargin: 12
                             verticalAlignment: TextInput.AlignVCenter
                             color: theme.foreground
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             clip: true
                             selectByMouse: true
                             selectionColor: theme.accent
@@ -1190,7 +1191,7 @@ ApplicationWindow {
                             verticalAlignment: Text.AlignVCenter
                             visible: detailNote.text === ""
                             text: qsTr("Add a note and press Enter")
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             color: theme.dim
                             elide: Text.ElideRight
                         }
@@ -1220,7 +1221,7 @@ ApplicationWindow {
                                 width: parent.width
                                 text: win.logTime(logRow.modelData.at) + "  ·  " + win.logWho(logRow.modelData.by)
                                 textFormat: Text.PlainText
-                                font.pixelSize: 12
+                                font.pixelSize: 15
                                 color: theme.dim
                                 elide: Text.ElideRight
                             }
@@ -1229,7 +1230,7 @@ ApplicationWindow {
                                 text: logRow.modelData.text
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                             }
                         }
 
@@ -1238,7 +1239,7 @@ ApplicationWindow {
                             text: qsTr("Nothing yet. An agent started from here writes what it did.")
                             width: logList.width
                             wrapMode: Text.WordWrap
-                            font.pixelSize: 13
+                            font.pixelSize: 15
                             color: theme.dim
                         }
                     }
@@ -1286,7 +1287,7 @@ ApplicationWindow {
                         anchors.rightMargin: 12
                         verticalAlignment: TextInput.AlignVCenter
                         color: theme.foreground
-                        font.pixelSize: 14
+                        font.pixelSize: 15
                         clip: true
                         selectionColor: theme.accent
                         selectedTextColor: theme.accentForeground
@@ -1302,7 +1303,7 @@ ApplicationWindow {
                         verticalAlignment: Text.AlignVCenter
                         visible: pickerField.text === ""
                         text: win.picker === "agent" ? qsTr("Agent") : qsTr("Folder")
-                        font.pixelSize: 14
+                        font.pixelSize: 15
                         color: theme.dim
                     }
                 }
@@ -1342,7 +1343,7 @@ ApplicationWindow {
                             Label {
                                 text: pickerRow.modelData.label
                                 textFormat: Text.PlainText
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 font.bold: pickerRow.modelData.value !== "" && pickerRow.modelData.value !== "+"
                                 elide: Text.ElideRight
                                 Layout.maximumWidth: pickerRow.width * 0.5
@@ -1352,7 +1353,7 @@ ApplicationWindow {
                                 horizontalAlignment: Text.AlignRight
                                 text: pickerRow.modelData.detail
                                 textFormat: Text.PlainText
-                                font.pixelSize: 13
+                                font.pixelSize: 15
                                 color: theme.dim
                                 elide: Text.ElideMiddle
                             }
@@ -1390,12 +1391,12 @@ ApplicationWindow {
 
                     Label { text: qsTr("Settings"); font.pixelSize: 15; font.bold: true }
 
-                    Label { text: qsTr("Parent folders"); font.pixelSize: 14; Layout.topMargin: 6 }
+                    Label { text: qsTr("Parent folders"); font.pixelSize: 15; Layout.topMargin: 6 }
                     Label {
                         Layout.fillWidth: true
                         text: qsTr("Every folder directly inside a parent folder is offered as a project.")
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: theme.dim
                     }
 
@@ -1410,7 +1411,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 text: backend.shortPath(parentRow.modelData)
                                 textFormat: Text.PlainText
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 elide: Text.ElideMiddle
                             }
                             Chip { text: qsTr("Remove"); onClicked: backend.removeParent(parentRow.modelData) }
@@ -1422,7 +1423,7 @@ ApplicationWindow {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: qsTr("Projects"); font.pixelSize: 14; Layout.fillWidth: true }
+                        Label { text: qsTr("Projects"); font.pixelSize: 15; Layout.fillWidth: true }
                         Chip { text: qsTr("+ Folder…"); selected: true; onClicked: win.askFolder("project") }
                     }
 
@@ -1434,7 +1435,7 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                         maximumLineCount: 4
                         elide: Text.ElideRight
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: theme.urgent
                     }
 
@@ -1443,7 +1444,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         text: qsTr("No projects yet. Add a parent folder, or one folder by itself.")
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         color: theme.dim
                     }
 
@@ -1465,7 +1466,7 @@ ApplicationWindow {
                             Label {
                                 text: projectRow.modelData.name
                                 textFormat: Text.PlainText
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 font.bold: true
                                 elide: Text.ElideRight
                                 Layout.maximumWidth: projectRow.width * 0.45
@@ -1475,7 +1476,7 @@ ApplicationWindow {
                                 horizontalAlignment: Text.AlignRight
                                 text: projectRow.modelData.remote
                                 textFormat: Text.PlainText
-                                font.pixelSize: 13
+                                font.pixelSize: 15
                                 color: theme.dim
                                 elide: Text.ElideMiddle
                             }
@@ -1546,8 +1547,8 @@ ApplicationWindow {
                         Row {
                             required property var modelData
                             spacing: 12
-                            Label { width: 96; text: modelData[0]; font.pixelSize: 14; font.bold: true }
-                            Label { text: modelData[1]; font.pixelSize: 14; color: theme.dim }
+                            Label { width: 96; text: modelData[0]; font.pixelSize: 15; font.bold: true }
+                            Label { text: modelData[1]; font.pixelSize: 15; color: theme.dim }
                         }
                     }
                 }

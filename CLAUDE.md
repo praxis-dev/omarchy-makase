@@ -51,6 +51,9 @@ pictures: the pictures use made-up tasks.
 - A remote is made, and an agent started, only when the user asks for that
   one (a click, a key, a command). Tests replace `gh` with a script; never
   run the real one in a check.
+- All text in the window is one size, `font.pixelSize: 15`, which the window
+  scales to the system's font size (`theme.fontSize`). Tell text apart with
+  bold and the dim color, not with another size.
 - Every visible string is translated: `src/i18n/` for the window (the
   English text is the key), `panel/i18n/` for the panel (named keys).
 - Do not name a panel property after an `Item` one (`left`, `top`, `state`).

@@ -59,7 +59,7 @@ Column {
         Label {
             anchors.centerIn: parent
             text: calendar.monthTitle
-            font.pixelSize: 14
+            font.pixelSize: 15
             font.bold: true
             font.capitalization: Font.Capitalize
         }
@@ -74,7 +74,7 @@ Column {
                 width: calendar.cell
                 horizontalAlignment: Text.AlignHCenter
                 text: { translator.language; return Qt.locale().standaloneDayName(modelData, Locale.ShortFormat) }
-                font.pixelSize: 12
+                font.pixelSize: 15
                 color: theme.dim
                 elide: Text.ElideRight
             }
@@ -104,7 +104,7 @@ Column {
                     Label {
                         anchors.centerIn: parent
                         text: dayCell.modelData.day
-                        font.pixelSize: 13
+                        font.pixelSize: 15
                         font.bold: dayCell.isToday || dayCell.isSelected
                         color: dayCell.isSelected ? theme.accentForeground : theme.foreground
                     }
