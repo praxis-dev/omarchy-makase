@@ -285,10 +285,21 @@ Panel {
     iconComponent: Component {
       Item {
         Mark {
+          id: barMark
           x: (parent.width - width) / 2
           y: (parent.height - height) / 2
           size: button.iconSize
           color: root.foreground
+        }
+        // The bar measures a shape by its path, not by its strokes. This box
+        // tells it what the mark really covers, so it is centered and sized
+        // like the icons beside it.
+        Rectangle {
+          x: barMark.x + barMark.ink.x
+          y: barMark.y + barMark.ink.y
+          width: barMark.ink.width
+          height: barMark.ink.height
+          color: "transparent"
         }
       }
     }
