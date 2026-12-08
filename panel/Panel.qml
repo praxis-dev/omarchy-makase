@@ -62,6 +62,9 @@ Panel {
   property int cursorIndex: 0
   readonly property string cursorId: cursorActive && cursorIndex < ids.length ? ids[cursorIndex] : ""
 
+  // The task whose title is shown in full; the others keep to two lines.
+  property string expandedId: ""
+
   // The title of the task just deleted, to offer it back.
   property string deletedTitle: ""
 
@@ -176,6 +179,8 @@ Panel {
     if (pickerOpen) showMonth(newDue)
   }
 
+  function toggleExpanded(id) { expandedId = expandedId === id ? "" : id }
+
   function hasCursorAt(id) { return cursorActive && cursorId === id }
 
   function setCursor(index) {
@@ -195,7 +200,11 @@ Panel {
       setDue(Model.addDays(newDue || today, dx + dy * 7))
       return
     }
-    if (dy === 0) return
+    if (dy === 0) {
+      // Right opens the title under the cursor in full, Left folds it.
+      if (cursorId !== "") expandedId = dx > 0 ? cursorId : ""
+      return
+    }
     if (!cursorActive) setCursor(dy > 0 ? 0 : ids.length - 1)
     else setCursor(cursorIndex + dy)
   }
@@ -225,6 +234,7 @@ Panel {
     now = Date.now()
     cursorActive = false
     cursorIndex = 0
+    expandedId = ""
     pickerOpen = false
     newDue = ""
     problem = ""
@@ -319,7 +329,7 @@ Panel {
     open: root.opened
     // Open and type: the line to add a task has the keys first.
     focusTarget: panel.loadedContent ? panel.loadedContent.field : null
-    contentWidth: panel.fittedContentWidth(Style.space(480))
+    contentWidth: panel.fittedContentWidth(Style.space(620))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(680))
 
     content: PanelKeyCatcher {
@@ -679,11 +689,19 @@ Panel {
   }
 
   // One task: the tick, the title, its period and date, and the cross that
-  // deletes it. A click anywhere on the row ticks it.
+  // deletes it. A click on the tick marks it done; a click anywhere else on
+  // the row shows the whole title, which otherwise keeps to two lines.
   component TaskRow: CursorSurface {
     id: row
     property var task: ({})
     readonly property bool overdue: Model.bucket(task, root.today) === "overdue"
+    readonly property bool expanded: root.expandedId !== "" && root.expandedId === task.id
+    // The height of the first line: everything beside the title is centered
+    // on it, so a title of several lines keeps its tick and date at the top.
+    readonly property real head: Math.max(titleMetrics.height, removeButton.height)
+    function headMargin(item) { return Math.round((head - item.implicitHeight) / 2) }
+
+    FontMetrics { id: titleMetrics; font: titleText.font }
 
     hasCursor: root.hasCursorAt(task.id || "")
     foreground: root.foreground
@@ -694,7 +712,7 @@ Panel {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onEntered: root.setCursorId(row.task.id || "")
-      onClicked: root.toggleDone(row.task.id || "")
+      onClicked: root.toggleExpanded(row.task.id || "")
     }
 
     RowLayout {
@@ -707,28 +725,48 @@ Panel {
       spacing: Style.space(10)
 
       Text {
+        id: tick
         textFormat: Text.PlainText
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: row.headMargin(tick)
         text: row.task.done ? Model.GLYPHS.checked : Model.GLYPHS.unchecked
         color: row.task.done ? root.dim : root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.icon
+
+        // The only place a click marks the task done; wider than the glyph,
+        // so it is easy to hit.
+        MouseArea {
+          anchors.fill: parent
+          anchors.margins: -Style.space(8)
+          cursorShape: Qt.PointingHandCursor
+          onClicked: root.toggleDone(row.task.id || "")
+        }
       }
 
       Text {
         textFormat: Text.PlainText
+        id: titleText
         Layout.fillWidth: true
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: Math.round((row.head - titleMetrics.height) / 2)
         text: row.task.title || ""
         color: row.task.done ? root.dim : root.foreground
         font.family: root.fontFamily
         font.pixelSize: Style.font.body
         font.bold: !row.task.done
         font.strikeout: row.task.done === true
+        wrapMode: Text.Wrap
+        maximumLineCount: row.expanded ? 1000 : 2
         elide: Text.ElideRight
       }
 
       Text {
         textFormat: Text.PlainText
+        id: folderText
         visible: text !== ""
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: row.headMargin(folderText)
         Layout.maximumWidth: Style.space(110)
         text: row.task.folderName || ""
         color: root.dim
@@ -739,7 +777,10 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
+        id: repeatText
         visible: (row.task.repeat || "") !== ""
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: row.headMargin(repeatText)
         text: Model.GLYPHS.repeat + " " + (row.task.repeat ? strings.t("repeat." + row.task.repeat) : "")
         color: root.dim
         font.family: root.fontFamily
@@ -748,7 +789,10 @@ Panel {
 
       Text {
         textFormat: Text.PlainText
+        id: dueText
         visible: text !== ""
+        Layout.alignment: Qt.AlignTop
+        Layout.topMargin: row.headMargin(dueText)
         text: root.dueLabel(row.task.due || "")
         color: row.overdue ? root.urgent : row.task.done ? root.dim : root.foreground
         font.family: root.fontFamily
@@ -756,6 +800,8 @@ Panel {
       }
 
       PanelActionButton {
+        id: removeButton
+        Layout.alignment: Qt.AlignTop
         iconText: Model.GLYPHS.remove
         tooltipText: strings.t("delete")
         foreground: root.foreground

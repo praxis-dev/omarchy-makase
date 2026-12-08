@@ -28,5 +28,5 @@
   "repeat.weekly": "weekly",
   "repeat.monthly": "monthly",
   "repeat.yearly": "yearly",
-  "keys": "A new task · D date · ↑↓ move · Space done · X delete · U undo · O open Makase"
+  "keys": "A new task · D date · ↑↓ move · → whole text · Space done · X delete · U undo · O open Makase"
 }
