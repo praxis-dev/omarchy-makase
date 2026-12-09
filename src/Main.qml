@@ -60,6 +60,12 @@ ApplicationWindow {
         return null
     }
     readonly property bool typing: input.activeFocus
+    // The task whose title is shown in full; the others keep to two lines.
+    property string expandedId: ""
+    function toggleExpanded(task) {
+        if (task)
+            expandedId = expandedId === task.id ? "" : task.id
+    }
     // The keys of the list are off while something else has them.
     readonly property bool busy: typing || picker !== "" || settingsVisible || detailId !== ""
     readonly property var detail: taskById(detailId)
@@ -415,6 +421,8 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+="]; context: Qt.ApplicationShortcut; onActivated: backend.zoomBy(1) }
     Shortcut { sequences: [StandardKey.ZoomOut]; context: Qt.ApplicationShortcut; onActivated: backend.zoomBy(-1) }
     Shortcut { sequence: "Ctrl+0"; context: Qt.ApplicationShortcut; onActivated: backend.resetZoom() }
+    Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; enabled: !win.busy && win.current !== null; onActivated: win.expandedId = win.current.id }
+    Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.expandedId = "" }
     Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; enabled: !win.busy; onActivated: win.move(-1) }
 
     // A choice among a few: the picked one is boxed, the others are quiet.
@@ -740,7 +748,14 @@ ApplicationWindow {
                             readonly property var task: entry.task || null
                             readonly property bool isSelected: task !== null && task.id === win.selectedId
                             width: list.width
-                            height: task ? 44 : (index === 0 ? 28 : 46)
+                            readonly property bool expanded: task !== null && task.id === win.expandedId
+                            // A title of several lines makes the row taller;
+                            // everything beside it stays on the first line.
+                            readonly property real head: 44
+                            function headMargin(item) { return Math.round((head - (item.implicitHeight || item.height)) / 2) }
+                            height: task ? Math.max(head, titleLabel.implicitHeight + head - titleMetrics.height) : (index === 0 ? 28 : 46)
+
+                            FontMetrics { id: titleMetrics; font: titleLabel.font }
 
                             Label {
                                 visible: row.task === null
@@ -785,13 +800,24 @@ ApplicationWindow {
                                     spacing: 12
 
                                     Check {
+                                        id: rowCheck
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: row.headMargin(rowCheck)
                                         checked: row.task ? row.task.done : false
                                         onToggled: win.toggleDone(row.task)
                                     }
 
+                                    // A click on the title shows all of
+                                    // it, and a second one folds it again.
                                     Label {
+                                        id: titleLabel
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 120
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: Math.round((row.head - titleMetrics.height) / 2)
+                                        wrapMode: Text.Wrap
+                                        maximumLineCount: row.expanded ? 1000 : 2
+                                        TapHandler { onTapped: win.toggleExpanded(row.task) }
                                         text: row.task ? row.task.title : ""
                                         textFormat: Text.PlainText
                                         font.pixelSize: 15
@@ -804,6 +830,8 @@ ApplicationWindow {
                                     // Left of the folder, so the dates of all
                                     // rows stay in one column.
                                     Rectangle {
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: 8
                                         visible: row.task !== null && row.task.agent !== "" && !row.task.done
                                         width: 28
                                         height: 28
@@ -827,6 +855,9 @@ ApplicationWindow {
                                     // that has none offers to add one when
                                     // the row is pointed at or selected.
                                     Label {
+                                        id: folderLabel
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: row.headMargin(folderLabel)
                                         readonly property bool offer: row.task !== null && !row.task.done && (row.isSelected || rowHover.hovered)
                                         visible: text !== "" && row.width >= 500
                                         Layout.maximumWidth: 150
@@ -841,6 +872,9 @@ ApplicationWindow {
                                     }
 
                                     Label {
+                                        id: agentLabel
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: row.headMargin(agentLabel)
                                         readonly property bool offer: row.task !== null && !row.task.done && (row.isSelected || rowHover.hovered)
                                         visible: text !== "" && row.width >= 500
                                         text: !row.task ? "" : row.task.agentName !== "" ? row.task.agentName : offer ? qsTr("+ agent") : ""
@@ -853,6 +887,9 @@ ApplicationWindow {
                                     }
 
                                     Label {
+                                        id: repeatText
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: row.headMargin(repeatText)
                                         visible: row.task !== null && row.task.repeat !== ""
                                         text: row.task ? win.repeatLabel(row.task.repeat) : ""
                                         font.pixelSize: 15
@@ -860,6 +897,9 @@ ApplicationWindow {
                                     }
 
                                     Label {
+                                        id: dueText
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: row.headMargin(dueText)
                                         visible: text !== ""
                                         text: row.task ? win.dueLabel(row.task.due) : ""
                                         font.pixelSize: 15
@@ -868,6 +908,8 @@ ApplicationWindow {
                                     }
 
                                     Rectangle {
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.topMargin: 8
                                         width: 28
                                         height: 28
                                         radius: Math.min(4, theme.radius)
@@ -1532,6 +1574,7 @@ ApplicationWindow {
                             ["Enter", qsTr("Add the task, or open the selected one")],
                             ["↑ ↓", qsTr("Move through the list")],
                             ["Space", qsTr("Mark done or not done")],
+                            ["→ ←", qsTr("Show the whole title, or fold it")],
                             ["E", qsTr("Open the task: date, repeat, instruction, log")],
                             ["D", qsTr("Delete the task")],
                             ["F", qsTr("Give the task a folder")],

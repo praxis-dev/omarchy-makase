@@ -95,6 +95,7 @@ In the window:
 | Enter | Add the task, or open the selected one |
 | Up, Down (or K, J) | Move through the list |
 | Space | Mark done or not done |
+| Right, Left (or L, H) | Show the whole title, or fold it |
 | E | Open the task: date, repeat, folder, agent, instruction, log |
 | D or Delete | Delete the task |
 | F | Give the task a folder, or change it |
@@ -116,6 +117,7 @@ press Enter. Down goes to the list.
 | D | Open the date picker; arrows pick the day, Enter takes it |
 | Up, Down | Move through the list |
 | Space or Enter | Mark done or not done |
+| Right, Left | Show the whole title, or fold it |
 | X or Delete | Delete the task |
 | U | Put the last deleted task back |
 | O | Open the window |
