@@ -2,7 +2,7 @@
 
 A to-do list for Omarchy: a window (`makase`, C++ and Qt Quick), a bar panel
 (`panel/`, Omarchy plugin `praxis-dev.makase`) and commands, all on one task
-file. Private for now. Keep personal details out of code, tests, commits and
+file. Public. Keep personal details out of code, tests, commits and
 pictures: the pictures use made-up tasks.
 
 - `src/store.*`: the task file and every change to it. The only code that
