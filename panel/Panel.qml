@@ -299,7 +299,7 @@ Panel {
           x: (parent.width - width) / 2
           y: (parent.height - height) / 2
           size: button.iconSize
-          color: root.foreground
+          color: root.barForeground
         }
         // The bar measures a shape by its path, not by its strokes. This box
         // tells it what the mark really covers, so it is centered and sized
